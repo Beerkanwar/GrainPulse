@@ -69,3 +69,4 @@ class ReceiptCharge(Base, TimestampMixin):
     remarks = Column(String(255), nullable=True)
 
     receipt = relationship("GoodsReceipt", back_populates="charges")
+

@@ -211,3 +211,4 @@ def execute_production_costing(
 
     db.flush()
     return calc
+

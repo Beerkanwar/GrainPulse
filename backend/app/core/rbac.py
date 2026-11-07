@@ -202,3 +202,4 @@ def has_permission(user_roles: List[str], required_permission: PermissionEnum) -
         except ValueError:
             continue
     return False
+

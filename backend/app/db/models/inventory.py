@@ -65,3 +65,4 @@ class StockBalance(Base, TimestampMixin):
 
     moving_weighted_average_cost = Column(Numeric(18, 4), default=0, nullable=False)
     last_reconciled_at = Column(DateTime, nullable=True)
+

@@ -265,3 +265,4 @@ def issue_stock_to_production(
     db.commit()
     db.refresh(movement)
     return movement
+

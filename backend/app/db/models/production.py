@@ -92,3 +92,4 @@ class DdgsRecord(Base, TimestampMixin):
     remarks = Column(String(255), nullable=True)
 
     run = relationship("ProductionRun", back_populates="ddgs_records")
+

@@ -241,3 +241,4 @@ def init_database(db: Session):
             description="Initial approved costing policy for BSAIPL Bokaro plant"
         ))
         db.commit()
+

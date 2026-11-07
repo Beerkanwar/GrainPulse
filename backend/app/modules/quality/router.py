@@ -165,3 +165,4 @@ def submit_sample_decision(
         rejected_weight_kg=payload.rejected_weight_kg,
         deviation_reason=payload.deviation_reason
     )
+

@@ -29,3 +29,4 @@ class User(Base, TimestampMixin):
     is_superuser = Column(Boolean, default=False, nullable=False)
 
     roles = relationship("Role", secondary=user_roles, back_populates="users", lazy="joined")
+

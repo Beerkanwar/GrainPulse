@@ -71,3 +71,4 @@ volumes:
   postgres_data:
   redis_data:
   uploads_data:
+

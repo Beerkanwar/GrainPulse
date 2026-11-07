@@ -116,3 +116,4 @@ def download_batch_errors(
         media_type="text/csv",
         headers={"Content-Disposition": f"attachment; filename={batch.filename}_errors.csv"}
     )
+

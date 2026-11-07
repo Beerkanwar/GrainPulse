@@ -9,3 +9,4 @@ class Plant(Base, TimestampMixin):
     timezone = Column(String(50), default="Asia/Kolkata", nullable=False)
     currency = Column(String(10), default="INR", nullable=False)
     active = Column(Boolean, default=True, nullable=False)
+

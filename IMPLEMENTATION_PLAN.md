@@ -147,3 +147,4 @@ GrainPulse is an industrial-grade distillery procurement, production, inventory,
   - `OPERATIONS_GUIDE.md` for plant operators and managers.
   - Sample CSV import templates.
   - Sign-off requirements and known limitations.
+

@@ -327,3 +327,4 @@ def test_full_receipt_to_cost_workflow(test_db):
     # Completeness status
     assert calc.completeness_status == "COMPLETE"
     assert calc.missing_inputs_reason is None
+

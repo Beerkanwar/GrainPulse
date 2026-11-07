@@ -79,3 +79,4 @@ def get_me(current_user: User = Depends(get_current_user)):
 def get_all_roles(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     roles = db.query(Role).all()
     return [RoleResponse.model_validate(r) for r in roles]
+

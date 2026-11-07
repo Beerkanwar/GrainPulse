@@ -65,3 +65,4 @@ def require_permission(required_permission: PermissionEnum) -> Callable:
             detail=f"Access denied. Missing required permission: {required_permission.value}"
         )
     return permission_checker
+

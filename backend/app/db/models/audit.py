@@ -32,3 +32,4 @@ class Attachment(Base, TimestampMixin):
     mime_type = Column(String(100), nullable=False)
     file_checksum = Column(String(64), nullable=False)
     uploaded_by = Column(String(100), nullable=False)
+

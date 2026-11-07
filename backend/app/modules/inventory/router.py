@@ -253,3 +253,4 @@ def issue_stock_endpoint(
         posted_by=movement.posted_by,
         reason=movement.reason
     )
+

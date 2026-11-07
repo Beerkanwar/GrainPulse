@@ -236,3 +236,4 @@ def get_input_items(
             current_rate=rate_obj.rate if rate_obj else None
         ))
     return results
+

@@ -85,3 +85,4 @@ class PeriodLock(Base, TimestampMixin):
     reopened_by = Column(String(100), nullable=True)
     reopened_at = Column(DateTime, nullable=True)
     reopen_reason = Column(Text, nullable=True)
+

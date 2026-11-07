@@ -55,3 +55,4 @@ def log_audit_event(
     except Exception as e:
         logger.error(f"Failed to record audit event: {e}")
         return None
+

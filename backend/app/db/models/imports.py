@@ -38,3 +38,4 @@ class ImportRow(Base, TimestampMixin):
     error_message = Column(Text, nullable=True)
 
     batch = relationship("ImportBatch", back_populates="rows")
+

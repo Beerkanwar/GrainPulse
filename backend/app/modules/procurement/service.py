@@ -92,3 +92,4 @@ def calculate_quality_normalized_cost(
 
     norm_cost = (amt / eq_weight).quantize(Decimal("0.0001"))
     return eq_weight, norm_cost
+

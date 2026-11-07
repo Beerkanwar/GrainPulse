@@ -59,3 +59,4 @@ def get_audit_event_by_id(
     if not event:
         raise HTTPException(status_code=404, detail="Audit event not found")
     return event
+

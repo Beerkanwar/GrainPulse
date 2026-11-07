@@ -299,3 +299,4 @@ def reopen_period(
     db.commit()
     db.refresh(lock)
     return lock
+

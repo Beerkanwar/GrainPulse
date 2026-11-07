@@ -1,3 +1,4 @@
 source_id,snapshot_date,grain_type_code,location_code,lot_code,quantity_kg,unit_cost_per_kg,cost_source,approved_by
 OPEN-INV-001,2026-11-01,BROKEN_RICE,WH-SILO-01,LOT-OPEN-BR-SILO1,500000.000,26.5000,SAP-MM-CLOSING,finance@bsaipl.com
 OPEN-INV-002,2026-11-01,MAIZE,WH-SILO-02,LOT-OPEN-MZ-SILO2,250000.000,24.8000,SAP-MM-CLOSING,finance@bsaipl.com
+

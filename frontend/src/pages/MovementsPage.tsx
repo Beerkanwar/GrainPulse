@@ -157,3 +157,4 @@ export const MovementsPage: React.FC = () => {
     </div>
   );
 };
+

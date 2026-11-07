@@ -43,3 +43,4 @@ def calculate_utility_cost(quantity: Decimal, tariff_rate: Decimal) -> Decimal:
     qty = Decimal(str(quantity or 0))
     rate = Decimal(str(tariff_rate or 0))
     return (qty * rate).quantize(Decimal("0.01"))
+

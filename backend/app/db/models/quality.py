@@ -70,3 +70,4 @@ class QualityResult(Base, TimestampMixin):
     notes = Column(String(255), nullable=True)
 
     sample = relationship("QualitySample", back_populates="results")
+

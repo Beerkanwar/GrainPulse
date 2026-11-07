@@ -295,3 +295,4 @@ def submit_receipt_for_qc(
     db.commit()
     db.refresh(receipt)
     return _build_receipt_response(receipt)
+

@@ -32,3 +32,4 @@ def test_admin_cannot_silently_approve_own_cost_policy():
     admin_roles = [RoleEnum.ADMIN.value]
     assert has_permission(admin_roles, PermissionEnum.COSTING_APPROVE_POLICY) is False
     assert has_permission(admin_roles, PermissionEnum.PERIOD_LOCK) is False
+

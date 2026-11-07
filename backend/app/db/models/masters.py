@@ -90,3 +90,4 @@ class InputRate(Base, TimestampMixin):
     source_document = Column(String(100), nullable=True)
 
     item = relationship("InputItem", back_populates="rates")
+

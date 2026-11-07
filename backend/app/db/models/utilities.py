@@ -58,3 +58,4 @@ class UtilityTariff(Base, TimestampMixin):
     approved_by = Column(String(100), nullable=True)
     is_active = Column(Boolean, default=True, nullable=False)
     source_document = Column(String(100), nullable=True)
+

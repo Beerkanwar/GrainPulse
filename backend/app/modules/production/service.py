@@ -36,3 +36,4 @@ def calculate_production_output_volumes(
         saleable_klaa = (saleable_vol * (abv / Decimal("100")) / Decimal("1000")).quantize(Decimal("0.0001"))
 
     return saleable_kl, saleable_klaa
+
