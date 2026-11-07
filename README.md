@@ -1,5 +1,9 @@
 # GrainPulse
 
+[![Release](https://img.shields.io/badge/release-v1.0.0-emerald.svg)](https://github.com/Beerkanwar/GrainPulse/releases/tag/v1.0.0)
+[![Tests](https://img.shields.io/badge/tests-33%20passed-brightgreen.svg)]()
+[![License](https://img.shields.io/badge/license-Proprietary%20BSAIPL-blue.svg)]()
+
 **Distillery Procurement, Production & Profitability Intelligence Application**  
 *Built for Bokaro Spirits and Allied Industries Private Limited (BSAIPL), Bokaro, Jharkhand, India*
 
@@ -83,7 +87,7 @@ GrainPulse implements 9 granular operational roles matching plant organizational
 
 ### 1. Clone & Configure Environment
 ```bash
-git clone https://github.com/bsaipl/grainpulse.git
+git clone https://github.com/Beerkanwar/GrainPulse.git
 cd GrainPulse
 
 # Copy sample environment configuration
