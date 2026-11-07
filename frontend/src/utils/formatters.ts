@@ -75,3 +75,4 @@ export function formatPercentage(val: any, decimals: number = 2): string {
   if (isNaN(n)) return '—';
   return n.toFixed(decimals) + '%';
 }
+

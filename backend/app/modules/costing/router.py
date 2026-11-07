@@ -13,6 +13,7 @@ from app.core.auth import get_current_user, require_permission
 from app.core.rbac import PermissionEnum
 from app.modules.costing.service import execute_production_costing
 from app.modules.audit.service import log_audit_event
+from app.core.governance import check_period_not_locked
 
 router = APIRouter(prefix="/costing", tags=["Costing Engine & Policies"])
 
@@ -145,6 +146,13 @@ def recalculate_cost(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission(PermissionEnum.COSTING_VIEW))
 ):
+    run = db.query(ProductionRun).filter(ProductionRun.id == run_id).first()
+    if not run:
+        raise HTTPException(status_code=404, detail="Production run not found")
+
+    # Business Governance: Enforce period locking
+    check_period_not_locked(db, run.production_date)
+
     calc = execute_production_costing(db, run_id, current_user)
     db.commit()
     db.refresh(calc)

@@ -9,6 +9,7 @@ from app.db.models.procurement import GoodsReceipt
 from app.db.models.masters import StorageLocation, GrainType
 from app.db.models.user import User
 from app.modules.audit.service import log_audit_event
+from app.core.governance import check_period_not_locked
 
 def get_or_create_stock_balance(db: Session, grain_type_id: str, location_id: str, plant_code: str = "BOKARO") -> StockBalance:
     balance = db.query(StockBalance).filter(
@@ -74,6 +75,9 @@ def post_goods_receipt(db: Session, receipt_id: str, location_id: Optional[str],
 
     if receipt.accepted_weight_kg <= Decimal("0"):
         raise HTTPException(status_code=400, detail="Accepted weight must be greater than zero to post to stock")
+
+    # Business Governance: Ensure transaction date is not within a locked financial period
+    check_period_not_locked(db, receipt.receipt_date)
 
     # Resolve location (use silo or fallback to available silo)
     loc_id = location_id or receipt.storage_location_id
@@ -199,17 +203,25 @@ def issue_stock_to_production(
             detail=f"Insufficient available stock! Available: {balance.available_quantity_kg} kg, Requested: {qty} kg"
         )
 
-    # If lot is specified, check lot balance
+    # If lot is specified, verify lot status and balance
     lot = None
     if lot_id:
         lot = db.query(InventoryLot).filter(InventoryLot.id == lot_id).first()
-        if lot and lot.current_quantity_kg < qty:
+        if not lot:
+            raise HTTPException(status_code=404, detail="Specified inventory lot not found")
+        if lot.status != "AVAILABLE":
+            raise HTTPException(
+                status_code=400,
+                detail=f"Cannot issue from lot {lot.lot_code}! Status is '{lot.status}'. Quarantined, rejected, or depleted material cannot be issued for production."
+            )
+        if lot.current_quantity_kg < qty:
             raise HTTPException(
                 status_code=400,
                 detail=f"Insufficient quantity in lot {lot.lot_code}! Available in lot: {lot.current_quantity_kg} kg, Requested: {qty} kg"
             )
 
     now_utc = datetime.now(timezone.utc)
+    check_period_not_locked(db, now_utc)
 
     # Decrement available balance
     balance.available_quantity_kg -= qty

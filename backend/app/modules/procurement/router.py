@@ -17,6 +17,7 @@ from app.modules.procurement.service import (
     calculate_net_weight, calculate_landed_amount, calculate_landed_cost_per_kg
 )
 from app.modules.audit.service import log_audit_event
+from app.core.governance import check_period_not_locked
 
 router = APIRouter(prefix="/receipts", tags=["Goods Receipts & Weighbridge"])
 
@@ -177,6 +178,9 @@ def create_receipt(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission(PermissionEnum.RECEIPTS_CREATE))
 ):
+    # Business Governance: Enforce period locking
+    check_period_not_locked(db, payload.receipt_date or datetime.now(timezone.utc))
+
     # Calculate net weight in backend
     net_weight = calculate_net_weight(payload.gross_weight_kg, payload.tare_weight_kg)
 
@@ -253,6 +257,9 @@ def submit_receipt_for_qc(
         raise HTTPException(status_code=404, detail="Goods receipt not found")
     if receipt.status != "DRAFT":
         raise HTTPException(status_code=400, detail=f"Cannot submit receipt in status '{receipt.status}'. Must be DRAFT.")
+
+    # Business Governance: Enforce period locking
+    check_period_not_locked(db, receipt.receipt_date)
 
     # Create Quality Sample if not exists
     sample = db.query(QualitySample).filter(QualitySample.receipt_id == receipt.id).first()

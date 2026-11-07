@@ -12,6 +12,7 @@ from app.core.auth import get_current_user, require_permission
 from app.core.rbac import PermissionEnum
 from app.modules.utilities.service import calculate_utility_quantity, calculate_utility_cost
 from app.modules.audit.service import log_audit_event
+from app.core.governance import check_period_not_locked
 
 router = APIRouter(prefix="/utilities", tags=["Utilities Management"])
 
@@ -149,6 +150,9 @@ def create_utility_reading(
     if not meter:
         raise HTTPException(status_code=404, detail="Utility meter not found")
 
+    # Business Governance: Enforce period locking
+    check_period_not_locked(db, payload.reading_date)
+
     quantity = calculate_utility_quantity(
         start_reading=payload.start_reading,
         end_reading=payload.end_reading,
@@ -156,11 +160,11 @@ def create_utility_reading(
         rollover_limit=meter.rollover_limit
     )
 
-    now_utc = datetime.now(timezone.utc)
+    reading_dt = datetime.combine(payload.reading_date, datetime.min.time(), tzinfo=timezone.utc)
     tariff = db.query(UtilityTariff).filter(
         UtilityTariff.utility_type == meter.utility_type,
-        UtilityTariff.effective_from <= now_utc,
-        (UtilityTariff.effective_to == None) | (UtilityTariff.effective_to >= now_utc)
+        UtilityTariff.effective_from <= reading_dt,
+        (UtilityTariff.effective_to == None) | (UtilityTariff.effective_to >= reading_dt)
     ).order_by(UtilityTariff.effective_from.desc()).first()
 
     tariff_rate = tariff.rate if tariff else Decimal("0.0000")

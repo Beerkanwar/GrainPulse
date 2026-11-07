@@ -19,6 +19,7 @@ from app.db.models.user import User
 from app.modules.procurement.service import calculate_net_weight, calculate_landed_amount, calculate_landed_cost_per_kg
 from app.modules.inventory.service import calculate_new_mwa, get_or_create_stock_balance
 from app.modules.audit.service import log_audit_event
+from app.core.governance import check_period_not_locked
 
 REQUIRED_HEADERS: Dict[str, List[str]] = {
     "grain_receipts": [
@@ -107,6 +108,7 @@ def parse_and_validate_csv(
     valid_rows = 0
     error_rows = 0
 
+    seen_keys: set = set()
     row_index = 0
     for row in reader:
         row_index += 1
@@ -114,8 +116,8 @@ def parse_and_validate_csv(
         row_dict = {k.strip(): (v.strip() if v else "") for k, v in row.items()}
         source_id = row_dict.get("source_id", f"ROW-{row_index}")
 
-        # Validate row based on entity type
-        errors = _validate_row(db, import_type, row_dict)
+        # Validate row based on entity type and duplicate prevention
+        errors = _validate_row(db, import_type, row_dict, seen_keys)
         status_val = "ERROR" if errors else "VALID"
 
         if status_val == "VALID":
@@ -140,10 +142,32 @@ def parse_and_validate_csv(
     db.refresh(batch)
     return batch
 
-def _validate_row(db: Session, import_type: str, row: Dict[str, str]) -> List[str]:
+def _validate_row(db: Session, import_type: str, row: Dict[str, str], seen_keys: set = None) -> List[str]:
     errors = []
+    if seen_keys is None:
+        seen_keys = set()
+
+    # Generic source_id duplicate check
+    src_id = row.get("source_id", "").strip()
+    if src_id:
+        src_key = f"SRC:{src_id}"
+        if src_key in seen_keys:
+            errors.append(f"Duplicate source_id '{src_id}' within this import file")
+        else:
+            seen_keys.add(src_key)
 
     if import_type == "grain_receipts":
+        wb = row.get("weighbridge_ticket", "").strip().upper()
+        if wb:
+            wb_key = f"WB:{wb}"
+            if wb_key in seen_keys:
+                errors.append(f"Duplicate weighbridge_ticket '{wb}' within this import file")
+            else:
+                seen_keys.add(wb_key)
+                # Check DB for duplicate weighbridge ticket
+                if db.query(GoodsReceipt).filter(GoodsReceipt.weighbridge_ticket == wb).first():
+                    errors.append(f"Weighbridge ticket '{wb}' already exists in database (duplicate)")
+
         # Supplier check
         sup_code = row.get("supplier_code", "")
         sup = db.query(Supplier).filter(Supplier.code == sup_code).first()
@@ -155,6 +179,14 @@ def _validate_row(db: Session, import_type: str, row: Dict[str, str]) -> List[st
         grain = db.query(GrainType).filter(GrainType.code == g_code).first()
         if not grain:
             errors.append(f"Unknown grain_type_code: '{g_code}'")
+
+        # Period locking check
+        rec_date_str = row.get("receipt_date")
+        if rec_date_str:
+            try:
+                check_period_not_locked(db, rec_date_str)
+            except HTTPException as he:
+                errors.append(he.detail)
 
         # Weights check
         try:
@@ -187,8 +219,27 @@ def _validate_row(db: Session, import_type: str, row: Dict[str, str]) -> List[st
 
     elif import_type == "utility_readings":
         m_code = row.get("meter_code", "")
-        if not db.query(UtilityMeter).filter(UtilityMeter.meter_code == m_code).first():
+        meter = db.query(UtilityMeter).filter(UtilityMeter.meter_code == m_code).first()
+        if not meter:
             errors.append(f"Unknown meter_code: '{m_code}'")
+
+        r_date_str = row.get("reading_date", "").strip()
+        if m_code and r_date_str:
+            u_key = f"METER:{m_code}:{r_date_str}"
+            if u_key in seen_keys:
+                errors.append(f"Duplicate reading for meter '{m_code}' on date '{r_date_str}' in this import file")
+            else:
+                seen_keys.add(u_key)
+                if meter:
+                    try:
+                        r_dt = date.fromisoformat(r_date_str)
+                        if db.query(UtilityReading).filter(
+                            UtilityReading.meter_id == meter.id,
+                            UtilityReading.reading_date == r_dt
+                        ).first():
+                            errors.append(f"Reading for meter '{m_code}' on date '{r_date_str}' already exists in database (duplicate)")
+                    except Exception:
+                        pass
 
         try:
             qty = Decimal(row.get("quantity", "0"))

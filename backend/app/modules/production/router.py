@@ -15,6 +15,7 @@ from app.core.auth import get_current_user, require_permission
 from app.core.rbac import PermissionEnum
 from app.modules.production.service import calculate_production_output_volumes
 from app.modules.audit.service import log_audit_event
+from app.core.governance import check_period_not_locked
 
 router = APIRouter(prefix="/production-runs", tags=["Production Management"])
 
@@ -228,6 +229,9 @@ def create_production_run(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission(PermissionEnum.PRODUCTION_CREATE))
 ):
+    # Business Governance: Enforce period locking
+    check_period_not_locked(db, payload.production_date)
+
     now_utc = datetime.now(timezone.utc)
     date_str = payload.production_date.strftime("%Y%m%d")
     count = db.query(ProductionRun).filter(ProductionRun.production_date == payload.production_date).count() + 1
@@ -371,6 +375,9 @@ def approve_production_run(
         raise HTTPException(status_code=404, detail="Production run not found")
     if run.status != "SUBMITTED":
         raise HTTPException(status_code=400, detail=f"Cannot approve run with status '{run.status}'. Must be SUBMITTED.")
+
+    # Business Governance: Enforce period locking
+    check_period_not_locked(db, run.production_date)
 
     now_utc = datetime.now(timezone.utc)
     run.status = "APPROVED"
