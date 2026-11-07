@@ -7,7 +7,7 @@ import urllib.error
 
 REPO = "Beerkanwar/GrainPulse"
 TAG = "v1.0.0"
-TITLE = "GrainPulse v1.0.0: Enterprise Production Release"
+TITLE = "GrainPulse 1.0.0"
 ZIP_PATH = os.path.abspath("dist/GrainPulse-v1.0.0-Windows-x64.zip")
 NOTES_PATH = os.path.abspath("RELEASE_NOTES.md")
 
@@ -69,7 +69,7 @@ def main():
             print(f"[ERROR] Failed checking release: {e}")
             sys.exit(1)
 
-    # 2. Create release if not exists
+    # 2. Create release if not exists, or update title and body if it exists
     if not release:
         create_url = f"https://api.github.com/repos/{REPO}/releases"
         payload = {
@@ -92,6 +92,27 @@ def main():
                 print(f"[SUCCESS] Release created: {release['html_url']} (ID: {release['id']})")
         except urllib.error.HTTPError as e:
             print(f"[ERROR] Failed to create release: {e.code} - {e.read().decode('utf-8')}")
+            sys.exit(1)
+    else:
+        update_url = f"https://api.github.com/repos/{REPO}/releases/{release['id']}"
+        update_payload = {
+            "name": TITLE,
+            "body": body,
+            "draft": False,
+            "prerelease": False
+        }
+        update_req = urllib.request.Request(
+            update_url,
+            data=json.dumps(update_payload).encode("utf-8"),
+            headers={**headers, "Content-Type": "application/json"},
+            method="PATCH"
+        )
+        try:
+            with urllib.request.urlopen(update_req) as resp:
+                release = json.loads(resp.read().decode("utf-8"))
+                print(f"[SUCCESS] Updated release heading and description on GitHub: {release['html_url']}")
+        except urllib.error.HTTPError as e:
+            print(f"[ERROR] Failed to update release: {e.code} - {e.read().decode('utf-8')}")
             sys.exit(1)
 
     release_id = release["id"]
@@ -149,4 +170,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
