@@ -1,0 +1,4 @@
+source_id,receipt_date,supplier_code,grain_type_code,vehicle_number,gross_weight_kg,tare_weight_kg,weighbridge_ticket,po_reference,invoice_number,invoice_date,invoice_base_amount,freight_amount,unloading_amount,non_recoverable_tax_amount,recoverable_gst_amount,discount_amount,location_code
+RCPT-CSV-001,2026-11-07,SUP-001,BROKEN_RICE,JH09AA1122,42500.000,15200.000,WB-2026-901,PO-2026-881,INV-8891,2026-11-07,764400.00,18500.00,2500.00,0.00,137592.00,0.00,WH-SILO-01
+RCPT-CSV-002,2026-11-07,SUP-002,BROKEN_RICE,JH09AC4455,41800.000,14900.000,WB-2026-902,PO-2026-882,INV-8892,2026-11-07,753200.00,17500.00,2500.00,0.00,135576.00,0.00,WH-SILO-01
+RCPT-CSV-003,2026-11-07,SUP-003,MAIZE,JH01BC7890,43200.000,15500.000,WB-2026-903,PO-2026-883,INV-8893,2026-11-07,711900.00,19000.00,2800.00,0.00,128142.00,0.00,WH-SILO-02
