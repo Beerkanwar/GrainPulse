@@ -1,0 +1,336 @@
+GRAINPULSE
+
+Product Requirements & Business Blueprint
+
+The approved design baseline for GrainPulse v1.0
+
+
+[TABLE START]
+
+| Field | Detail |
+
+| Prepared for | Bokaro Spirits and Allied Industries Private Limited (BSAIPL) |
+
+| Document status | Implementation baseline - proposed, subject to plant and IT validation |
+
+| Version / date | 1.0 / 07 November 2026 |
+
+| Document ID | GP-01 |
+
+[TABLE END]
+
+
+Important: This is a product and engineering blueprint prepared from public information and explicit design assumptions. It is not an internal BSAIPL specification or an approved accounting policy. Confirm the data dictionary, cost treatment, operating norms, SAP interfaces and security requirements with authorised company owners before production use.
+
+1. Executive summary
+
+GrainPulse is a plant-focused profitability intelligence application for BSAIPL. It will connect grain procurement, inbound quality, inventory movements, production consumption, saleable output and utility usage so authorised managers can see reliable actual operating cost and yield by shift, production run and reporting period.
+
+The product is deliberately not a replacement for SAP, a full manufacturing execution system (MES), laboratory information management system (LIMS), process-control system or statutory reporting portal. It is a controlled decision-support layer that starts with validated data imports and operator entry, preserves source lineage and progressively adds approved integrations.
+
+
+[TABLE START]
+
+| Product decision |
+
+| Build a desktop-first, responsive web application for one Bokaro plant. Deliver the first useful release with CSV/XLSX imports and controlled forms; integrate directly with SAP/SCADA only after BSAIPL IT confirms available interfaces, field mappings and ownership. |
+
+[TABLE END]
+
+
+2. Company context and evidence base
+
+Public company material indicates that BSAIPL operates a grain-based distillery and co-generation plant at Bokaro. Acuité’s 27 January 2026 rating release describes a 250 KLPD grain (rice)-based distillery, a 6.5 MW co-generation plant and an integrated bottling plant of 3.8 million cases per annum. The same release identifies input-price volatility, limited pricing power and plant stabilisation as business risks, and notes commercial sale began in March 2025.
+
+BSAIPL’s website says the company uses SAP-integrated ERP systems and has quality-control laboratories. The company website and project documentation contain differences in the split of ethanol/ENA capacity, bottling capacity and DDGS figures. The original 2022 pre-feasibility report describes broken rice or maize as feedstock options. GrainPulse must therefore use configurable master data and approved operating norms, not hard-coded public capacity or assumed feedstock values.
+
+
+[TABLE START]
+
+| Publicly supported signal | Product implication |
+
+| 250 KLPD grain-based distillery; 6.5 MW co-generation (Acuité, Jan 2026) | Track grain-to-product yield and utilities; expose capacity and targets as configurable reference data. |
+
+| Input price volatility and limited pricing power (Acuité, Jan 2026) | Make landed grain cost, actual yield and variable cost per KL core dashboard measures. |
+
+| SAP-integrated ERP stated on company website | Start with controlled exports/imports; design SAP adapter boundary; never duplicate existing ERP functions without gap confirmation. |
+
+| Project report lists broken rice and maize options; later rating report calls out rice | Support multiple feedstock types with separate quality standards, costs and yield norms. |
+
+| DDGS listed as a distillery by-product in project documentation | Capture quantity and saleable stock; keep DDGS revenue/credit separate until finance approves an accounting allocation policy. |
+
+[TABLE END]
+
+
+Primary public references are listed in the final section. Publicly stated capacities are contextual reference points, not guaranteed current operating facts or acceptance criteria.
+
+3. Product vision, goals and non-goals
+
+3.1 Vision
+
+Give BSAIPL management a trusted, auditable view of how grain cost, grain quality, production yield and utility consumption affect the cost of producing each KL of saleable product.
+
+3.2 Outcomes for v1.0
+
+Create one reconciled view of grain receipts, accepted quantity, stock, issues and production consumption.
+
+Calculate landed grain cost by supplier, grain type and receipt lot using an approved cost basis.
+
+Capture production output and strength/quality data on a consistent standard-volume basis.
+
+Calculate grain consumption, yield, utility intensity and variable manufacturing cost with visible formulas and data-quality flags.
+
+Provide drill-down dashboards from plant KPI to reporting period, shift/run, grain lot and source document.
+
+Preserve approvals, audit history, import results and manual corrections.
+
+3.3 Non-goals for v1.0
+
+No PLC/SCADA control, set-point change, equipment actuation or safety interlock functionality.
+
+No direct financial posting or write-back to SAP in the first release.
+
+No replacement for SAP procurement, inventory valuation, general ledger or statutory books.
+
+No automated purchase recommendation or AI-driven production instruction. The app may flag deviations; a human manager decides.
+
+No predictive maintenance, AI forecasting, computer vision, mobile-native app, multi-plant tenancy or beverage bottling costing in v1.0.
+
+No legal or environmental compliance certification. The app stores operating evidence but does not determine statutory compliance.
+
+4. Product scope
+
+
+[TABLE START]
+
+| Release | Included scope | Explicitly deferred |
+
+| MVP / v1.0 | One Bokaro plant; configurable grain types; supplier and price masters; goods receipts; weighbridge details; quality results; grain stock ledger; issue/consumption capture; shift/run production output; utilities; direct variable inputs; cost engine; dashboards; alerts; audit; CSV import/export. | Direct SAP write-back; PLC/SCADA streaming; fully loaded cost; DDGS cost credit; ENA/IMFL unit economics; predictive analytics; other sites. |
+
+| v1.1 | Read-only SAP scheduled import if approved; automated weighbridge file/API; DDGS stock/sales and contribution view; approved cost-period lock; configurable cost allocations. | Unvalidated automation, vendor portals, automatic procurement decisions. |
+
+| v2.0 | SCADA/energy meter feeds; expanded ENA costing; advanced variance and forecast scenarios; additional plants if required. | Any process control or safety-critical control remains out of scope unless separately engineered and governed. |
+
+[TABLE END]
+
+
+5. Users and responsibilities
+
+
+[TABLE START]
+
+| Persona / role | Primary need | Typical permissions |
+
+| CFO / Finance Controller | Cost methodology, unit cost, margin view, period close and auditability. | View all plant data; approve cost policy and period locks; export reports. |
+
+| Plant Head | Operating performance, losses, shift comparisons and exception ownership. | View all plant data; approve adjustments and production corrections. |
+
+| Procurement Manager | Supplier pricing, receipts, quality, landed cost and supplier comparisons. | Create/edit POs or receipts as assigned; submit quality exceptions. |
+
+| Stores / Weighbridge Operator | Accurate weighment, receipt, stock movement and issue recording. | Create receipts and stock movements; no cost-policy approval. |
+
+| Production Supervisor | Shift/run input, output, downtime/context notes and sign-off. | Create/edit draft production runs; submit for approval. |
+
+| Laboratory / QC User | Record quality sample and test results; release/hold grain or output. | Record tests; approve/reject based on authorised specification. |
+
+| Energy / Utilities User | Steam, electricity, water and fuel readings. | Enter utility readings and attach evidence. |
+
+| System Administrator | Users, role assignments, master data, imports, configuration and support. | Administer app; no authority to approve own financial policy changes by default. |
+
+| Auditor / Read-only | Trace a metric to source records and approvals. | Read-only reports and audit log; no edits. |
+
+[TABLE END]
+
+
+6. Functional requirements
+
+
+[TABLE START]
+
+| ID | Priority | Requirement | Acceptance summary |
+
+| FR-001 | P0 | Authentication and role-based access | Users authenticate via company-approved OIDC identity provider. Roles control view, create, approve, lock and administer actions. |
+
+| FR-002 | P0 | Master data | Maintain grain types, suppliers, products, UOMs, storage locations, cost centres, utility tariffs and approved operating standards with effective dates. |
+
+| FR-003 | P0 | Goods receipt | Record supplier, PO reference, vehicle, weighbridge gross/tare, net weight, received date/time, grain type, location and receipt documents. |
+
+| FR-004 | P0 | Quality inspection | Record sample/test results, unit, method, lab user, test time, specification version and status: pending, accepted, accepted-with-deviation or rejected. |
+
+| FR-005 | P0 | Landed cost | Calculate landed cost per accepted kg from approved invoice, freight, handling and non-recoverable charges less discounts. Exclude recoverable GST by default, subject to finance approval. |
+
+| FR-006 | P0 | Inventory ledger | Post receipt, rejection, issue, return, transfer and adjustment movements; prevent negative stock; retain lot traceability. |
+
+| FR-007 | P0 | Production run / shift capture | Record time window, shift, grain issues, other direct input consumption, product outputs, standard volume, strength/quality, DDGS quantity and supervisor approval. |
+
+| FR-008 | P0 | Utility capture | Record steam, electricity, process water and fuel consumption using meter start/end or period quantity; retain meter/source and UOM. |
+
+| FR-009 | P0 | Cost calculation | Calculate grain cost, direct input cost, utility cost and variable manufacturing cost with formula version and completeness flags. |
+
+| FR-010 | P0 | Dashboards and reports | Show supplier, grain, receipt, stock, yield, utility intensity, cost per KL and data-quality exceptions with drill-down. |
+
+| FR-011 | P0 | Import/export | Support validated CSV templates with preview, error report, duplicate detection, batch id and rollback of unposted import rows. |
+
+| FR-012 | P0 | Audit and approvals | Record who changed what, when, before/after values, reason, approval and source document reference. |
+
+| FR-013 | P1 | Configurable alerts | Threshold-based alerts for missing readings, low stock, high landed cost, low yield and abnormal utility intensity. |
+
+| FR-014 | P1 | Period close and lock | Finance Controller can freeze a period; reopening requires authorised reason and audit event. |
+
+| FR-015 | P1 | DDGS stock and sales | Capture DDGS output, inventory and actual sales; report by-product contribution separately. |
+
+| FR-016 | P2 | Read-only SAP integration | Scheduled, reconcileable import from approved SAP extract/API/interface after IT mapping sign-off. |
+
+[TABLE END]
+
+
+7. Business KPIs and definitions
+
+
+[TABLE START]
+
+| KPI | Definition for v1.0 | Important guardrail |
+
+| Landed grain cost (₹/kg) | Eligible landed charges for receipt ÷ accepted net kg. | Show both invoice actual quantity and quality-normalised equivalent quantity; do not alter the inventory ledger using moisture normalisation. |
+
+| Grain consumed (kg/KL product) | Posted grain issue quantity ÷ standard product KL output. | Only compare like product and feedstock mix; show grain type mix. |
+
+| Absolute alcohol output (KLAA) | Standard volume in litres × ABV fraction ÷ 1,000. | Use lab/instrument standard volume and approved ABV basis; flag missing or unverified values. |
+
+| Grain intensity (kg/KLAA) | Grain issue kg ÷ KLAA output. | Do not call this “theoretical yield” without starch/fermentation assumptions. |
+
+| Steam intensity (kg/KL product) | Steam consumed kg ÷ standard product KL. | Meter basis and steam quality/pressure can materially affect comparability. |
+
+| Power intensity (kWh/KL product) | Electricity consumed kWh ÷ standard product KL. | Distinguish purchased power, captive generation and internal allocation. |
+
+| Variable manufacturing cost (₹/KL) | Approved direct variable grain + chemicals/enzymes + variable utilities + approved variable consumables ÷ standard product KL. | Exclude fixed overhead, depreciation, finance cost and corporate overhead in v1.0. |
+
+| Variable cost (₹/KLAA) | Same approved variable cost pool ÷ KLAA output. | Useful where alcohol strength varies; display alongside ₹/KL product. |
+
+| Inventory variance | Book stock minus physical stock on the same cutoff basis. | Requires signed/approved physical count; never silently overwrite ledger. |
+
+[TABLE END]
+
+
+8. Product and accounting decisions
+
+
+[TABLE START]
+
+| Decision | Default for v1.0 | Reason / control |
+
+| Initial product focus | Fuel ethanol only. ENA supported as configurable master but excluded from first cost allocation until process routing is confirmed. | Avoid mixing distinct products and process economics in the initial release. |
+
+| Feedstock support | Configurable grain types; seed with rice/broken rice and maize as candidates, disabled until plant confirms actual usage and specifications. | Public sources indicate more than one feedstock option; operating status must be verified. |
+
+| Inventory valuation | Moving weighted-average (MWA) cost for stock valuation, with receipt-lot traceability retained. | Practical import-friendly approach; finance must approve before accounting use. |
+
+| Lot issue method | Record actual lot(s) issued when available; otherwise record aggregate issue and label lot attribution “unallocated”. | Never fabricate lot-level traceability from period totals. |
+
+| Volume basis | Store observed volume, temperature, density/strength and standard volume separately when available. Use approved standard volume at 20°C for comparable output KPIs. | Prevents mixing temperature-corrected and observed volumes. |
+
+| Strength basis | Store ABV as % v/v plus source/test method and validity. | Absolute-alcohol calculations require strength basis. |
+
+| GST treatment | Exclude recoverable input GST from landed cost by default; finance can configure non-creditable taxes. | Avoid overstating cost when input tax credit is available. |
+
+| By-product credit | Capture DDGS quantity and actual sales separately; do not net theoretical DDGS credit against ethanol manufacturing cost in v1.0. | Avoid assumed revenue/allocations. Finance may approve a later by-product NRV policy. |
+
+| Cost type | Variable manufacturing cost only in v1.0. | More objective with available operating data; fully loaded cost requires overhead allocation policy. |
+
+| Period close | Draft → reviewed → locked; corrections to locked period require reopen approval and audit event. | Protects management reporting integrity. |
+
+[TABLE END]
+
+
+9. Non-functional requirements
+
+
+[TABLE START]
+
+| Area | Requirement |
+
+| Availability | MVP target 99.5% monthly excluding agreed maintenance, subject to hosting design and connectivity. |
+
+| Performance | Normal dashboard/list requests target ≤2 seconds at 95th percentile on plant network; heavy reports target ≤8 seconds for agreed pilot dataset. |
+
+| Security | HTTPS/TLS, OIDC, RBAC, least privilege, encryption at rest, secrets outside source control and full audit of sensitive writes. |
+
+| Data integrity | Decimal arithmetic for quantities and money; database constraints; no negative stock; idempotent imports; immutable posted ledger records. |
+
+| Recoverability | Daily encrypted backups; suggested MVP RPO 24 hours and RTO 8 business hours, confirmed by BSAIPL IT. |
+
+| Usability | Desktop-first responsive interface suitable for 1366×768 and larger; operator forms usable on a tablet; keyboard-friendly inputs. |
+
+| Auditability | Every posted receipt, stock movement, production record, approval and cost recalculation linked to user, timestamp and source. |
+
+| Interoperability | Versioned REST API; CSV import/export; SAP adapter boundary; no unsupported direct database writes to SAP. |
+
+| Observability | Structured application logs, import job metrics, failed job alerts and health endpoints. |
+
+| Localization | Asia/Kolkata time zone; INR currency; Indian number formatting; configurable UOMs. |
+
+[TABLE END]
+
+
+10. Assumptions, dependencies and open decisions
+
+
+[TABLE START]
+
+| ID | Assumption / dependency | Owner to validate | If false |
+
+| A-01 | BSAIPL can provide approved exports/reports for procurement, receipts, stock, production and utilities. | IT + Finance + Plant Head | Run initial pilot with controlled manual entry; narrow KPI scope. |
+
+| A-02 | Existing SAP may already cover some master/transaction functions. | IT / SAP owner | Reuse source data; build only exception/analytics capability. |
+
+| A-03 | Production can be represented at least by shift/day and product. | Production Head | Use daily aggregate capture until run-level granularity is reliable. |
+
+| A-04 | Lab can provide grain moisture and product strength with traceable sample IDs. | QC Head | Show missing-quality flag; no normalised comparisons until quality data is available. |
+
+| A-05 | Finance approves MWA and cost inclusion/exclusion policy. | CFO / Finance Controller | Use shadow analytical costing only; do not label as official cost. |
+
+| A-06 | Utility meters/records are attributable to the distillery process. | Utilities / Plant Head | Use allocated totals with disclosed allocation method. |
+
+| A-07 | Current feedstock and product routing are confirmed by the plant. | Plant Head / Production | Keep master options inactive until verified. |
+
+| A-08 | BSAIPL approves hosting, identity provider and data residency/security requirements. | IT / Management | Do not deploy production data until approved. |
+
+[TABLE END]
+
+
+11. Release acceptance criteria
+
+An authorised user can create/import a grain receipt, record weighment and QC status, and post only an accepted quantity to stock.
+
+Every stock balance can be reconciled to opening balance plus posted movements for the selected cutoff.
+
+A production run can link posted grain issues, direct variable inputs, utility readings and one or more outputs.
+
+Cost calculations are reproducible from stored inputs and formula version; displayed metrics show completeness/source status.
+
+No dashboard labels incomplete or unapproved data as final actuals.
+
+Users without approval rights cannot approve/reopen/lock cost periods.
+
+Duplicate imports are detected; users can see rejected rows and reprocess after correction without double posting.
+
+Auditor can trace a reported KPI to source transaction and approval history.
+
+Backup and restore are tested; security review and UAT sign-off are complete.
+
+12. Research references
+
+
+[TABLE START]
+
+| Source | Use in this blueprint |
+
+| Acuité Ratings, “Bokaro Spirits and Allied Industries Private Limited – Rating Reaffirmed & Withdrawn”, 27 Jan 2026. https://connect.acuite.in/fcompany-details/BOKARO_SPIRITS_AND_ALLIED_INDUSTRIES_PRIVATE_LIMITED/27th_Jan_26 | Plant capacity, co-generation, bottling capacity, commercial operations, OMC orders and risk drivers. |
+
+| Bokaro Spirits official website, About Us. https://bokarospirits.com/about-us/ | Company-stated products, SAP-integrated ERP, quality labs and operating positioning. Website figures differ across sections. |
+
+| BSAIPL Pre-Feasibility Report, 2022. https://environmentclearance.nic.in/writereaddata/Online/TOR/12_Feb_2022_17191821349126931PFR_Final.pdf | Feedstock options, process concept, utility/by-product context and project design intent. |
+
+| Infomerics press release, 15 Oct 2025. https://infomericstorage.blob.core.windows.net/uploads/PR_Bokaro_Spirits_15_Oct25_8f699cecf8.pdf | Historical financial/operating context only; not treated as current results. |
+
+[TABLE END]

@@ -1,0 +1,428 @@
+GRAINPULSE
+
+Implementation, Testing & Operations Playbook
+
+Build sequence, backlog, QA, UAT, deployment and day-to-day operating guide
+
+
+[TABLE START]
+
+| Field | Detail |
+
+| Prepared for | Bokaro Spirits and Allied Industries Private Limited (BSAIPL) |
+
+| Document status | Implementation baseline - proposed, subject to plant and IT validation |
+
+| Version / date | 1.0 / 07 November 2026 |
+
+| Document ID | GP-04 |
+
+[TABLE END]
+
+
+Important: This is a product and engineering blueprint prepared from public information and explicit design assumptions. It is not an internal BSAIPL specification or an approved accounting policy. Confirm the data dictionary, cost treatment, operating norms, SAP interfaces and security requirements with authorised company owners before production use.
+
+1. Delivery approach
+
+Build GrainPulse as a single-plant pilot in controlled increments. The first release is an analytical management layer, not an official accounting ledger. Begin with discovery and data validation, then deliver receipt/quality/stock, production/utility capture, cost engine and dashboards. Deploy only after the CFO, Plant Head, QC and IT owners sign off their respective policies.
+
+
+[TABLE START]
+
+| Recommended project duration |
+
+| Plan for 10–12 calendar weeks for an MVP with one small delivery team, assuming timely access to source reports and business owners. Extend the plan if SAP integration, SCADA connectivity or major data cleanup is required. |
+
+[TABLE END]
+
+
+2. Delivery roles
+
+
+[TABLE START]
+
+| Role | Responsibility | Expected involvement |
+
+| Product owner (BSAIPL) | Prioritises scope, resolves process questions and accepts deliverables. | Weekly steering; UAT and scope decisions. |
+
+| CFO / Finance Controller | Approves cost policy, tax handling, MWA, period close and report definitions. | Design workshop + fortnightly review + UAT. |
+
+| Plant Head | Approves shift/run process, operational norms, stock exceptions and yield thresholds. | Weekly review + UAT. |
+
+| Procurement / Stores lead | Defines supplier, receipt, weighbridge, quality hold and stock flow. | Workshops + daily pilot. |
+
+| QC lead | Defines grain/output tests, specifications, sample and release workflow. | Workshop + UAT. |
+
+| Developer / Tech lead | Builds frontend, API, database, imports, security, deployment and tests. | Daily. |
+
+| QA / Analyst | Maintains test plan, verifies calculations, performs regression and UAT coordination. | Throughout build. |
+
+| IT / SAP owner | Approves architecture, identity, exports, network, security, backup and production release. | Architecture review + integration + go-live. |
+
+[TABLE END]
+
+
+3. Proposed 12-week implementation plan
+
+
+[TABLE START]
+
+| Week | Work package | Deliverables / exit criteria |
+
+| 1 | Discovery and process walkthrough | Confirm actual feedstocks, products, shifts, source systems, data owners, KPI definitions and pilot boundaries. |
+
+| 2 | Data profiling and policy sign-off | Sample source files; agree required fields, MWA treatment, GST inclusion, volume/ABV basis, cost components and approved standards. |
+
+| 3 | Foundation and security | Repository, CI, dev/test environments, DB migrations, OIDC, RBAC, audit framework, shared UI shell. |
+
+| 4–5 | Masters, receipts, QC and inventory | Supplier/grain masters, GRN form, weighment, QC workflow, stock ledger, import preview and reconciliation. |
+
+| 6–7 | Production and utility capture | Production run form, grain issues, other inputs, product output, utility readings, source references and approvals. |
+
+| 8–9 | Cost engine and dashboards | Formula engine, versioned policies, unit cost reports, yield/utility dashboard, drilldowns and exceptions. |
+
+| 10 | Hardening and data migration | Historical pilot data load, role tests, security checks, performance, backup and restore. |
+
+| 11 | User acceptance and training | UAT execution, user training, SOP approval, issue closure and sign-off. |
+
+| 12 | Pilot go-live and hypercare | Production deploy, first close/reconciliation, KPI baseline, support process and phase-2 backlog. |
+
+[TABLE END]
+
+
+4. Build backlog in recommended order
+
+
+[TABLE START]
+
+| Epic | Module | Build tasks | Priority |
+
+| EPIC-01 | Foundation | Project scaffold, environments, DB, CI/CD, OIDC, RBAC, audit logging. | P0 |
+
+| EPIC-02 | Master data | Plant, suppliers, grain types, products, UOM, storage locations, test specs, input rates. | P0 |
+
+| EPIC-03 | Goods receipt | GRN, weighbridge, charges, attachments, receipt states and approval. | P0 |
+
+| EPIC-04 | Quality | Sample/test capture, specification versions, accept/reject/hold. | P0 |
+
+| EPIC-05 | Inventory | Stock ledger, MWA calculation, lot traceability, movement, reversal and reconciliation. | P0 |
+
+| EPIC-06 | Production | Run/shift records, grain issue link, input consumption, output quality, approval. | P0 |
+
+| EPIC-07 | Utilities | Meter register, period reading, consumption, tariff and allocation. | P0 |
+
+| EPIC-08 | Cost engine | Versioned calculation service, cost components, KL/KLAA, unit cost and completeness. | P0 |
+
+| EPIC-09 | Analytics | Dashboard, supplier comparison, trends, filters, source drilldown, export. | P0 |
+
+| EPIC-10 | Data import | CSV templates, validation, idempotency, preview, errors and reconciliation. | P0 |
+
+| EPIC-11 | Alerts and period lock | Threshold configuration, notification routing, lock/reopen and approval. | P1 |
+
+| EPIC-12 | DDGS module | Physical output, stock and actual sales/contribution. | P1 |
+
+| EPIC-13 | SAP read-only adapter | Approved extract or API integration and scheduled reconciliation. | P2 |
+
+[TABLE END]
+
+
+5. Minimum seed and pilot data
+
+Do not seed fake company transaction history. Use clearly labelled synthetic data in development. For pilot, request a defined, approved sample window from the company; recommended starting point is 30–60 days of records if available and internally approved.
+
+Active supplier list with supplier codes and SAP vendor mapping (if available).
+
+Grain type master and authorised test specifications by grain type, including effective date and units.
+
+Approved storage locations and opening stock by lot/location/cutoff date, with source and sign-off.
+
+Goods receipt/weighbridge rows with invoice amounts, freight, tax classification and QC results.
+
+Grain issue/consumption reports, ideally tied to shifts or production dates.
+
+Production run/shift reports with product volume, observed/standard volume basis and ABV/strength source.
+
+Utility readings for steam, power, water and fuel with meter IDs, units, tariffs and allocation basis.
+
+Approved rate cards for enzymes/chemicals/other variable inputs and effective dates.
+
+Plant calendar, shift codes and authorised approval matrix.
+
+Finance-approved reconciliation totals and cost calculation examples for independent validation.
+
+6. QA strategy and test cases
+
+Test calculations independently in a spreadsheet or scripted reference harness using approved sample records. The expected value should be calculated by Finance/Plant SMEs, not copied from the application output.
+
+
+[TABLE START]
+
+| Test ID | Scenario | Test data / action | Expected result |
+
+| TC-001 | Receipt calculation | Gross 42,180 kg; tare 15,120 kg. | Net = 27,060 kg; positive and immutable after posting. |
+
+| TC-002 | Invalid weighment | Gross equals tare or tare exceeds gross. | Block submission/posting; show field error. |
+
+| TC-003 | Landed cost | Invoice base 756,000; freight 18,000; handling 2,500; accepted 27,060 kg; recoverable GST excluded. | Cost/kg = 776,500 / 27,060; display full precision and rounded value. |
+
+| TC-004 | QC reject | QC status rejected. | No available stock increase; material in rejected/quarantine process only. |
+
+| TC-005 | QC accepted deviation | QC result outside standard but approver grants deviation. | Require deviation approval and reason; retain spec/result and actor. |
+
+| TC-006 | Stock roll-forward | Opening 10,000 kg + receipt 27,060 kg − issue 18,500 kg. | Closing = 18,560 kg; movement ledger ties. |
+
+| TC-007 | Negative stock | Issue quantity exceeds available stock. | Reject transaction; no ledger posting. |
+
+| TC-008 | MWA costing | Opening 10,000 kg @ ₹25/kg; receipt 10,000 kg @ ₹28/kg. | MWA = ₹26.50/kg before subsequent issues. |
+
+| TC-009 | Lot unallocated | Aggregate issue has no lot IDs. | Allow with unallocated traceability flag; do not invent lot link. |
+
+| TC-010 | Absolute alcohol | Standard volume 24,500 L at ABV 99.6%. | KL product = 24.5; KLAA = 24.402. |
+
+| TC-011 | Missing ABV | Standard volume present, ABV missing. | KL product available; KLAA and KLAA-based ratios are NULL with warning. |
+
+| TC-012 | Variable cost | Approved grain cost + enzyme cost + steam cost + power cost. | Total equals sum of approved component amounts; excluded overheads absent. |
+
+| TC-013 | By-product rule | DDGS output captured but not sold. | No DDGS revenue credit to ethanol variable cost in v1.0. |
+
+| TC-014 | Duplicate import | Same source_id/file re-uploaded. | Duplicate detected; no second posting. |
+
+| TC-015 | Import row error | Unknown supplier code or invalid date. | Row rejected with exact error; other valid rows previewed. |
+
+| TC-016 | Permission boundary | Stores user attempts period lock. | 403/denied; audit security event if policy requires. |
+
+| TC-017 | Audit history | Approved record corrected after reopen. | Before/after, reason, approver, actor and timestamps retained. |
+
+| TC-018 | Cost policy version | Rate changes effective next month. | Historical cost calculation continues to use prior effective rate/policy. |
+
+| TC-019 | Meter rollover | Closing meter lower than opening. | Reject unless rollover configured; then calculate rollover amount explicitly. |
+
+| TC-020 | Locked period | User edits transaction included in locked period. | Block; reopen workflow required. |
+
+[TABLE END]
+
+
+7. UAT plan and sign-off
+
+
+[TABLE START]
+
+| UAT group | Scenarios to execute | Acceptance owner |
+
+| Procurement / Stores | Create receipt, weighment variance, supplier mapping, QC hold, stock receipt and issue. | Procurement lead / Stores lead |
+
+| QC | Create sample, configure spec, pass/fail, deviation approval and attachment traceability. | QC Head |
+
+| Production | Create shift/run, link grain issue, capture output and utility, submit/correct/approve. | Plant Head / Production Head |
+
+| Finance | Validate landed cost, tax handling, MWA, variable cost/KL, KLAA, report export and period lock. | CFO / Finance Controller |
+
+| IT / Security | OIDC, roles, access boundary, backup restore, logs, import safety and network restrictions. | IT Head / Security owner |
+
+| Audit / Management | Trace KPI from dashboard to source records and approvals. | Designated auditor / sponsor |
+
+[TABLE END]
+
+
+UAT exit criteria: all P0 scenarios pass; no open critical/high defects; calculations signed by Finance and Plant Head; permissions and backup/restore tested; user training completed; source-to-app reconciliation accepted; go-live owner named.
+
+8. Deployment and release runbook
+
+Obtain written approval for hosting, DNS, TLS certificate, firewall/VPN, IdP, database and backup locations.
+
+Provision production environment from version-controlled IaC/container definitions; do not deploy from a developer laptop.
+
+Run database migrations and validate schema version; take pre-release backup.
+
+Configure secrets, OIDC clients, SMTP/notification channels, object storage and retention rules.
+
+Load approved master data and opening balances through reviewed import jobs; capture source control totals and sign-off.
+
+Create user accounts/role assignments from approved access matrix; test each role.
+
+Run smoke tests: authentication, receipt draft, QC, stock balance, production run, cost report, export, audit log.
+
+Enable dashboards only for approved data periods; clearly mark provisional/incomplete periods.
+
+Run first-day reconciliation with Stores, Production and Finance; do not declare go-live complete before sign-off.
+
+Monitor failed jobs, response time, error rate, database capacity, backup job and user feedback during hypercare.
+
+9. Day-to-day operating SOP
+
+9.1 Daily routine
+
+Stores records receipts, weighs vehicles, links invoice/PO and routes material for QC.
+
+QC records test results and releases accepted grain; rejected material remains unavailable for issue.
+
+Stores reviews grain inventory and records approved issues/returns/transfers.
+
+Production supervisor records shift/run inputs, outputs, strength and abnormal event notes.
+
+Utilities operator records meter readings and supporting evidence.
+
+Plant Head reviews incomplete runs, exceptions, yield and utility deviation alerts.
+
+Finance checks landed-cost completeness, rates and cost calculation exceptions.
+
+9.2 Weekly routine
+
+Procurement reviews supplier landed cost and quality by grain type.
+
+Plant Head reviews grain intensity, output basis and utility intensity by run/shift.
+
+Stores performs cycle counts for selected grain locations and resolves ledger variance with approved adjustment.
+
+IT reviews failed imports, access changes, backups and application errors.
+
+9.3 Monthly close
+
+Freeze source data cutoff and confirm all receipts/issues/production/utility records entered.
+
+Reconcile opening + movements = closing stock; reconcile production outputs to approved source reports.
+
+Confirm cost rates, taxes, tariffs and formula version for the period.
+
+Finance reviews provisional vs complete status and signs the cost report.
+
+Lock the period; any correction after lock requires reopen approval, reason and re-close.
+
+10. Support and change management
+
+
+[TABLE START]
+
+| Severity | Example | Response target (proposed) | Action |
+
+| P1 Critical | App unavailable to all users; data corruption; unauthorised access suspected. | Acknowledge within 1 business hour during support window. | Contain, notify IT/business owner, restore service/data, incident review. |
+
+| P2 High | Posting blocked for a key workflow; incorrect approved KPI. | Acknowledge within 4 business hours. | Workaround or hotfix; validate calculations and audit affected records. |
+
+| P3 Normal | Single-user issue, non-critical report/UX defect. | Acknowledge next business day. | Backlog, reproduce and fix in planned release. |
+
+| P4 Request | New field, dashboard, threshold or feature. | Review in weekly triage. | Impact assessment and change request approval. |
+
+[TABLE END]
+
+
+Support hours, escalation names, service-level commitments and data incident reporting timelines must be agreed in the implementation contract. Do not promise 24×7 support without resourcing it.
+
+11. Risk register
+
+
+[TABLE START]
+
+| Risk | Likelihood / impact | Mitigation |
+
+| Source data incomplete or inconsistent | High / High | Profile sample extracts before build; show completeness; pilot limited to reliable fields. |
+
+| SAP already has equivalent functionality | Medium / High | Map SAP capability first; integrate and report gaps instead of duplicating transactions. |
+
+| Unapproved cost policy leads to misleading unit cost | Medium / High | Finance sign-off; label analytical view; version formulas and inputs. |
+
+| Feedstock/product mix changes | Medium / Medium | Configurable masters and effective-dated specifications; no hard-coded constants. |
+
+| Lot-level traceability absent | High / Medium | Allow aggregate issue and flag unallocated; phase in lot scanning only if process supports it. |
+
+| Manual entry burden harms adoption | Medium / High | Import source reports; minimise duplicate entry; name data owners; measure completion. |
+
+| OT/cybersecurity exposure | Low / Very High | No PLC control or direct OT connection in MVP; IT security review; network isolation. |
+
+| Data privacy / commercial confidentiality | Medium / High | Private hosting, least privilege, encryption, access review and audit. |
+
+| Metric used as official accounting figure without reconciliation | Medium / High | Distinct management-report label; approval banner; reconciliation to SAP/GL required. |
+
+[TABLE END]
+
+
+12. Go-live checklist
+
+Business process walkthrough completed and approved by Plant Head.
+
+Feedstock, product, UOM, quality specs and shift masters validated.
+
+Finance signed landed cost, tax treatment, MWA, cost pool and period lock methodology.
+
+Opening inventory and source history reconciled and approved.
+
+All P0 functional and security tests passed; UAT sign-off recorded.
+
+OIDC, roles, TLS, backups, restore test, logging and monitoring are active.
+
+No critical/high defect open; support owner and escalation contact established.
+
+Users trained and SOP published; dashboard labels provisional/complete correctly.
+
+First-day and first-month reconciliation review scheduled.
+
+13. Phase-2 opportunities (not part of MVP commitment)
+
+
+[TABLE START]
+
+| Enhancement | Prerequisite | Value |
+
+| Read-only SAP integration | SAP owner confirms interfaces, objects, source-of-truth and change process. | Reduce manual imports and improve timeliness. |
+
+| SCADA/energy meter ingestion | OT security architecture, data historian/API and meter mapping. | More reliable utility and process signals. |
+
+| DDGS stock and sales analytics | Commercial records, quality specs, buyer/dispatch data. | Make by-product revenue visible; separate contribution analysis. |
+
+| ENA/other product costing | Approved process routes, shared-cost allocation and product-specific quality basis. | Extend profitability view beyond fuel ethanol. |
+
+| Procurement scenario analysis | Reliable price history, quality-adjusted comparison and approved rules. | Support human-led supplier/quantity decisions. |
+
+| Multi-site support | Business requirement and separate site access/security model. | Scale beyond Bokaro without compromising plant data isolation. |
+
+[TABLE END]
+
+
+14. Glossary
+
+
+[TABLE START]
+
+| Term | Meaning |
+
+| ABV | Alcohol by volume, expressed as % v/v. |
+
+| KL | Kilolitre, 1,000 litres of product volume. |
+
+| KLAA | Kilolitre of absolute alcohol; product volume adjusted by ABV. |
+
+| KLPD | Kilolitres per day capacity/production rate. |
+
+| MWA | Moving weighted-average inventory valuation. |
+
+| GRN | Goods Receipt Note. |
+
+| OEE | Overall Equipment Effectiveness; not a v1.0 KPI for GrainPulse unless line data is added later. |
+
+| QC | Quality Control. |
+
+| SCADA / PLC | Industrial monitoring/control systems; v1.0 connection is out of scope. |
+
+| SAP | Enterprise resource planning system referenced by company public materials. |
+
+| ZLD | Zero Liquid Discharge. |
+
+[TABLE END]
+
+
+15. Source references and evidence caveats
+
+
+[TABLE START]
+
+| Reference | URL / date | Caveat |
+
+| Acuité rating release | https://connect.acuite.in/fcompany-details/BOKARO_SPIRITS_AND_ALLIED_INDUSTRIES_PRIVATE_LIMITED/27th_Jan_26 (27 Jan 2026) | Describes 250 KLPD, 6.5 MW and 3.8m cases/year; identifies raw material price volatility and limited pricing power. |
+
+| BSAIPL website | https://bokarospirits.com/about-us/ (accessed 7 Nov 2026) | Claims SAP-integrated ERP and lab capability; capacity numbers differ across page sections. |
+
+| Pre-Feasibility Report | https://environmentclearance.nic.in/writereaddata/Online/TOR/12_Feb_2022_17191821349126931PFR_Final.pdf (2022) | Project design report; broken rice/maize feedstock options and original process design, not proof of current operating mix. |
+
+| Infomerics release | https://infomericstorage.blob.core.windows.net/uploads/PR_Bokaro_Spirits_15_Oct25_8f699cecf8.pdf (15 Oct 2025) | Historical financial and operating data only; do not use as current financial performance. |
+
+[TABLE END]

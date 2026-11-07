@@ -1,0 +1,355 @@
+GRAINPULSE
+
+Functional & User Experience Specification
+
+Screens, workflows, permissions, field rules and operational behavior
+
+
+[TABLE START]
+
+| Field | Detail |
+
+| Prepared for | Bokaro Spirits and Allied Industries Private Limited (BSAIPL) |
+
+| Document status | Implementation baseline - proposed, subject to plant and IT validation |
+
+| Version / date | 1.0 / 07 November 2026 |
+
+| Document ID | GP-02 |
+
+[TABLE END]
+
+
+Important: This is a product and engineering blueprint prepared from public information and explicit design assumptions. It is not an internal BSAIPL specification or an approved accounting policy. Confirm the data dictionary, cost treatment, operating norms, SAP interfaces and security requirements with authorised company owners before production use.
+
+1. How to use this specification
+
+This document translates the product requirements into screen-level build instructions. Screen labels are working names. Where a company policy, SAP field or operating standard is not yet confirmed, the field is configurable and should not be treated as a fixed BSAIPL fact.
+
+2. Information architecture
+
+GRAINPULSE├── Home / Plant Overview├── Procurement│   ├── Suppliers│   ├── Purchase Price Register (reference/import)│   └── Goods Receipts├── Quality│   ├── Sample Register│   ├── Test Results│   └── Specifications├── Inventory│   ├── Grain Stock by Location / Lot│   ├── Stock Movements│   └── Physical Reconciliation├── Production│   ├── Production Runs / Shifts│   ├── Inputs & Grain Issues│   ├── Product Outputs│   └── Utility Readings├── Cost & Analytics│   ├── Unit Cost / KL and KLAA│   ├── Supplier Comparison│   ├── Yield & Utility Trends│   └── Variance / Exceptions├── Imports & Exports├── Approvals├── Audit Log└── Administration (role restricted)
+
+3. Navigation and global UI rules
+
+Persistent top bar: plant selector (single plant in MVP, displayed as “Bokaro”), reporting-period selector, notification bell, current user and role.
+
+Left navigation grouped as shown above. Hide or disable menu items the user cannot access; API must still enforce permission checks.
+
+All list screens have search, date filter, status filter, sort, pagination, export where authorised and a visible count of active filters.
+
+Use INR for currency and metric units as configured in the plant master. Display raw quantity and UOM; never silently convert without showing the converted unit.
+
+Every saved record shows status, created by, created time, last updated by and source (manual/import/API).
+
+Use Draft, Submitted, Approved, Rejected, Posted, Reversed and Locked states consistently where applicable.
+
+Use clear status labels: “Actual - approved”, “Draft”, “Imported - pending review”, “Incomplete data” and “Estimated/allocated”. Do not use colour alone to convey status.
+
+4. Roles and permission matrix
+
+
+[TABLE START]
+
+| Capability | CFO | Plant Head | Procurement | Stores | QC | Production | Admin |
+
+| Dashboard / reports | View | View | View | View | View | View | View |
+
+| Supplier / grain masters | View | View | Edit | View | View | View | Admin |
+
+| Goods receipt | View | Approve exceptions | Create/edit own | Create/edit | View | View | Admin |
+
+| QC results | View | View | View | View | Create / approve QC | View | Admin |
+
+| Stock movement | View | Approve adjustment | Request issue | Record issue/receipt | View | View | Admin |
+
+| Production runs | View | Approve | View | View | View | Create/edit/submit | Admin |
+
+| Utility readings | View | Approve correction | View | View | View | Create/edit | Admin |
+
+| Cost policy / rates | Approve | View | View | View | View | View | Admin only after separate approval |
+
+| Period lock/reopen | Approve | Approve delegated | No | No | No | No | No by default |
+
+| User roles / configuration | No | No | No | No | No | No | Admin |
+
+| Audit log | View | View | Own activity | Own activity | Own activity | Own activity | View all |
+
+[TABLE END]
+
+
+System administrator must not automatically approve own cost-policy, period-lock or stock-adjustment actions. Use a separate approver role or dual-control rule for sensitive actions.
+
+5. Screen specifications
+
+5.1 Home / Plant Overview
+
+Purpose: one-screen management summary for a selected date range. Default range is current month-to-date; show last refresh timestamp and data completeness badge.
+
+
+[TABLE START]
+
+| Widget | Display / interaction | Data rule |
+
+| KPI cards | Grain received (MT), grain consumed (MT), product output (KL), KLAA, grain intensity, variable cost/KL. | Only approved/posted records in the selected period. Show “—” when not calculable. |
+
+| Cost trend | Line chart: variable cost/KL over day/week/month. | Do not draw gaps as zero. Include formula version and completeness. |
+
+| Supplier table | Supplier, grain type, accepted MT, landed ₹/kg, quality flags. | Use accepted receipts; weighted by accepted quantity. |
+
+| Yield trend | Grain kg/KLAA or configured normalised yield. | Filter by grain mix/product; warn when product strength or feedstock is missing. |
+
+| Utility intensity | Steam kg/KL; power kWh/KL; water m³/KL. | Show actual meter data vs allocated data distinctly. |
+
+| Exceptions panel | Missing shifts, low stock, out-of-range cost/yield, unmatched movements. | Rules configurable; thresholds inactive until authorised user enables them. |
+
+[TABLE END]
+
+
+5.2 Supplier master
+
+
+[TABLE START]
+
+| Field | Type | Required | Validation / behavior |
+
+| Supplier code | Text | Yes | Unique; immutable after first transaction. |
+
+| Supplier name | Text | Yes | Trim whitespace; search normalised name. |
+
+| Supplier category | Enum | Yes | Grain supplier / transporter / other. |
+
+| GSTIN | Text | No | Validate format if provided; do not require for all counterparty types. |
+
+| Address / state | Text / select | No | State master; used for reporting only. |
+
+| Payment terms | Text / days | No | Informational; finance source remains authoritative. |
+
+| Active | Boolean | Yes | Inactive supplier unavailable for new receipts; historical data retained. |
+
+| SAP vendor code | Text | No | Unique within SAP source if populated; mapping field only. |
+
+[TABLE END]
+
+
+5.3 Goods Receipt / Gate-In form
+
+Workflow: Draft → Submitted → QC Pending → Accepted / Accepted with Deviation / Rejected → Posted. If QC is performed after unloading, store a controlled “quarantine” stock location until accepted. Rejected material must not increase available stock.
+
+
+[TABLE START]
+
+| Field group | Fields | Validation / rule |
+
+| Header | GRN ID (system), receipt date/time, supplier, PO reference, grain type, receiving location, vehicle number, transporter, source (manual/import). | GRN ID unique; receipt timestamp in Asia/Kolkata; grain type and supplier active. |
+
+| Weighment | Gross kg, tare kg, net kg (calculated), weighbridge ticket ID, gross/tare timestamps, operator. | Net = gross − tare; positive; require ticket ID unless approved manual weighment with reason. |
+
+| Commercial | Invoice number/date, base amount, freight, unloading/handling, non-creditable tax, discount, recoverable GST, other charge with type. | Amount fields Decimal(18,2), non-negative except discount; no double counting; tax recoverability configurable. |
+
+| Quality link | Sample ID, QC status, moisture %, foreign matter %, broken %, other configured tests, test method. | Test values within configured physical ranges; fail outside specification requires QC approval/hold. |
+
+| Attachments | PO, invoice, weighbridge slip, delivery challan, sample report. | PDF/JPG/PNG/XLSX/CSV allowlist; size limit configurable; virus scan before storage. |
+
+| Posting | Accepted kg, cost/kg, stock lot ID, posted by/time. | Only QC-accepted quantity posts to available stock; accepted-with-deviation requires approver. |
+
+| Notes | Supplier incident, weight dispute, quality remarks. | Mandatory reason for receipt adjustment or manual weighment. |
+
+[TABLE END]
+
+
+5.4 Quality sample and specification screen
+
+Each sample has unique sample ID, linked GRN or production output, sample date/time, sampling point, sampler, lab, method and status.
+
+Specification is versioned by grain type and/or product. Fields include test name, unit, minimum, maximum, target, effective date, active state and approver.
+
+QC user records actual result and test method. System computes Pass / Fail / Review against the effective specification version.
+
+Only authorised QC users can approve/reject. Changing a specification never silently changes historical sample result status; the original version is retained.
+
+For MVP, store numeric results. Attach certificate/report for non-numeric or external laboratory evidence.
+
+5.5 Inventory ledger screen
+
+Every stock balance must be derivable from immutable posted movements. Do not allow users to edit a stock balance directly.
+
+
+[TABLE START]
+
+| Movement type | Effect | Required control |
+
+| Receipt accepted | Increase available stock / lot. | Linked to posted GRN and QC release. |
+
+| Quarantine | Increase quarantined stock only. | Not available for production issue. |
+
+| Issue to production | Decrease available stock; link production run. | Cannot exceed available stock; record lot(s) if known. |
+
+| Return from production | Increase stock only if QA/stores approves usability. | Reason and origin run required. |
+
+| Transfer | Decrease source location and increase destination. | Two-sided movement, same quantity/UOM. |
+
+| Adjustment gain/loss | Increase/decrease after physical count approval. | Reason, evidence and dual approval above configurable limit. |
+
+| Reversal | Counter-movement referencing original. | No deletion of posted transactions; reason and approver required. |
+
+[TABLE END]
+
+
+5.6 Production Run / Shift form
+
+The MVP uses “production run” as a flexible time-window record. A run may represent a shift or a day depending on reliable source data. Do not force discrete batch IDs if the process is continuous; allow an optional plant batch/lot reference.
+
+
+[TABLE START]
+
+| Section | Fields | Rules |
+
+| Run header | Run ID, production date, start/end time, shift, process area, product, feedstock mix, source record ID, operator/supervisor. | Start < end; overlapping runs on same line require warning; one run can span a shift only if plant confirms. |
+
+| Grain input | Movement/issue reference, grain type, lot ID(s) if known, actual kg issued, return kg. | Use posted stock issue; aggregate unallocated issue permitted with warning. |
+
+| Other inputs | Enzymes, yeast/nutrients, chemicals, antifoam, process consumables and quantities. | Master item + UOM + quantity; unit cost imported/configured; no free-text cost. |
+
+| Output | Product, standard volume L, observed volume L, temperature °C, ABV % v/v, density if available, saleable/rejected volume, lab sample ID. | Require approved standard-volume basis; saleable + rejected must not exceed total standard volume; ABV 0–100; display saleable KL and KLAA. |
+
+| By-products | DDGS produced kg/MT, CO₂ quantity (if measured), other output quantity and UOM. | Capture physical quantity separately; no automatic credit to ethanol cost in v1.0. |
+
+| Utilities | Linked steam, electricity, water, boiler fuel readings or allocated usage. | Each reading links to meter/period and allocation method. |
+
+| Review | Production remarks, downtime/context code, supervisor submit, Plant Head approval. | Correction after approval requires reopen reason and audit event. |
+
+[TABLE END]
+
+
+5.7 Utility reading form
+
+
+[TABLE START]
+
+| Field | Requirement |
+
+| Utility type | Steam, electricity, process water, boiler fuel or other configured type. |
+
+| Meter / source | Unique meter code or allocation source; meter location and cost centre. |
+
+| Reading window | Start/end timestamps and starting/ending reading, or direct period quantity. |
+
+| Quantity | Calculated end − start or entered quantity; negative values blocked unless rollover is configured. |
+
+| UOM and conversion | kg, MT, kWh, MWh, m³, litre, tonne etc. Conversion table controlled by admin. |
+
+| Tariff / rate | Effective-dated approved rate; source and approval. Captive power allocation must disclose basis. |
+
+| Evidence | Meter photo, daily report or SAP/SCADA source reference. |
+
+| Approval | Submit/approve; edits after approval require reason. |
+
+[TABLE END]
+
+
+5.8 Cost and analytics screen
+
+Filters: period, product, grain type, supplier, cost centre, run/shift, data status and cost formula version.
+
+Summary: total direct grain cost; other direct inputs; utilities; variable manufacturing cost; product KL; KLAA; cost/KL; cost/KLAA; kg grain/KLAA.
+
+Drilldown: click a cost component to see the input transactions, rates, quantities, date, source and approval state.
+
+Comparison: actual vs approved standard/budget only where standard is configured and effective for the date. Otherwise display “No approved standard”.
+
+Completeness badge: Complete, Provisional, Incomplete, or Locked. Provisional data must not be shown as final actual.
+
+Export to XLSX/CSV/PDF only for users with reporting export permission; exports include filters, formula version, generated by and timestamp.
+
+6. Workflow state machines
+
+6.1 Goods receipt
+
+DRAFT -> SUBMITTED -> QC_PENDINGQC_PENDING -> ACCEPTED -> POSTEDQC_PENDING -> ACCEPTED_WITH_DEVIATION -> APPROVAL -> POSTEDQC_PENDING -> REJECTED (no available-stock posting)POSTED -> REVERSED (counter-movement; never delete)
+
+6.2 Production run
+
+DRAFT -> SUBMITTED -> APPROVED -> COSTEDSUBMITTED -> REJECTED -> DRAFTAPPROVED -> REOPEN_REQUESTED -> REOPEN_APPROVED -> DRAFTLOCKED PERIOD: no edit; reopen by Finance Controller / delegated approver only
+
+6.3 Import batch
+
+UPLOADED -> SCANNED -> VALIDATING -> PREVIEW_READYPREVIEW_READY -> IMPORTED (accepted rows) + REJECTED_ROWS (error report)IMPORTED -> RECONCILED (source totals/row counts match)Failed/duplicate rows remain traceable; re-upload uses idempotency keys.
+
+7. Alerts and exception rules
+
+
+[TABLE START]
+
+| Alert | Trigger | Default behavior |
+
+| Low grain stock | Available stock below approved reorder/safety threshold or below planned consumption coverage. | Off until threshold configured; notify procurement and plant head. |
+
+| High landed cost | Receipt weighted landed cost exceeds effective threshold or recent rolling average by configured percentage. | Warning; require review note, not block receipt. |
+
+| Low yield / high grain intensity | Actual kg/KLAA or configured yield outside approved band. | Alert after run approval; show feedstock mix and strength context. |
+
+| High utility intensity | Steam/power/water per KL exceeds approved band. | Alert after reading and output data complete. |
+
+| Missing run/shift | No production record for scheduled operating period. | Only active if shift calendar is configured. |
+
+| Unmatched movement | Stock issue without production run or production input without stock movement. | Exception requiring reconciliation. |
+
+| Unapproved data | Dashboard period includes draft/unapproved records. | Display provisional badge; never treat as final KPI. |
+
+[TABLE END]
+
+
+8. Validation and error-message conventions
+
+Use inline validation for missing or malformed fields; do not clear valid fields after a validation error.
+
+For blocking errors, explain the specific field and corrective action, e.g. “Net weight must equal gross minus tare and must be greater than zero.”
+
+For warning states, allow save as draft but prevent posting until resolved or formally overridden.
+
+Every override requires user, time, reason and (where configured) approver.
+
+Never show raw stack traces, database IDs or secrets to operators. Provide a correlation ID for support.
+
+9. UX design system guidance
+
+
+[TABLE START]
+
+| Element | Design rule |
+
+| Layout | Desktop-first, 12-column responsive grid; left navigation; sticky filter bar on analytics. |
+
+| Tables | Server pagination, sortable headers, frozen first column on wide datasets, clear empty states, no more than 8–10 visible columns by default. |
+
+| Forms | Group sections; show required marker; numeric fields accept decimals and configured unit; autosave draft where safe. |
+
+| Charts | Always label units, time range and formula; do not use 3D; distinguish estimate from actual with legend/pattern. |
+
+| Colour | Use neutral base; green for approved/within target, amber for pending/warning, red for failed/exception; pair colour with text/icon. |
+
+| Accessibility | Keyboard navigation, visible focus, semantic labels, table headers, contrast target WCAG 2.1 AA where practicable. |
+
+| Mobile/tablet | Responsive read and entry for receipt/QC/utility forms; detailed analytics optimised for desktop. |
+
+[TABLE END]
+
+
+10. Example user journey
+
+10.1 Receipt-to-production-to-cost
+
+1. Stores user opens Goods Receipts and creates GRN.2. User enters supplier, grain type, truck and weighbridge ticket.3. System calculates net kg; QC sample is linked.4. QC records moisture / other configured results and accepts the lot.5. Stores posts accepted stock; inventory ledger records receipt and landed cost.6. Production supervisor creates a shift/run and records grain issue.7. Supervisor records product output, strength and utility usage.8. Run is submitted; Plant Head approves.9. Cost engine calculates actual variable cost and yield using approved rates.10. CFO views cost/KL, cost/KLAA, grain intensity and traceable components.11. Finance reviews period and locks it after reconciliation.
+
+11. MVP “done” definition for each screen
+
+List: search/filter/sort/page, status badge, permission enforcement, created/updated metadata, export where permitted.
+
+Create/edit: client and server validation, duplicate protection, audit event, draft/submit workflow.
+
+Approve: explicit preview of values being approved, approval reason where required, actor and timestamp.
+
+Analytics: filters, exact definitions, source-data drilldown, formula version, completeness status and export metadata.
+
+Admin: configuration changes effective-dated, permission-controlled and audited.

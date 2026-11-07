@@ -1,0 +1,402 @@
+GRAINPULSE
+
+Technical Architecture, Data Model & API Specification
+
+Implementation choices, calculations, database contracts, imports and integrations
+
+
+[TABLE START]
+
+| Field | Detail |
+
+| Prepared for | Bokaro Spirits and Allied Industries Private Limited (BSAIPL) |
+
+| Document status | Implementation baseline - proposed, subject to plant and IT validation |
+
+| Version / date | 1.0 / 07 November 2026 |
+
+| Document ID | GP-03 |
+
+[TABLE END]
+
+
+Important: This is a product and engineering blueprint prepared from public information and explicit design assumptions. It is not an internal BSAIPL specification or an approved accounting policy. Confirm the data dictionary, cost treatment, operating norms, SAP interfaces and security requirements with authorised company owners before production use.
+
+1. Recommended implementation stack
+
+
+[TABLE START]
+
+| Architecture decision |
+
+| Use a modular monolith for v1.0: React + TypeScript frontend, FastAPI backend, PostgreSQL database and a small background worker for imports/alerts. This avoids microservice overhead while keeping clear module boundaries for later integration. |
+
+[TABLE END]
+
+
+
+[TABLE START]
+
+| Layer | Selected technology | Reason / implementation note |
+
+| Frontend | React + TypeScript + Vite; Tailwind CSS; accessible component library (e.g. shadcn/ui); TanStack Query; React Hook Form + Zod. | Authenticated internal dashboard; no SEO requirement; fast build iteration; typed API contracts. |
+
+| Backend | Python 3.12+; FastAPI; Pydantic; SQLAlchemy 2; Alembic migrations. | Strong validation and decimal/data processing; API-first; clear schemas and migrations. |
+
+| Database | PostgreSQL 16+; use NUMERIC/DECIMAL for money and quantities; UUID primary keys. | Transactional ledger, referential integrity, JSONB for controlled source metadata. |
+
+| Background jobs | Celery + Redis (or an equivalent durable queue selected by IT). | CSV validation/import, scheduled alerts, report generation and SAP extract ingestion. |
+
+| File storage | S3-compatible object storage or approved private file share; store metadata in DB. | Receipts, QC certificates, import files and exports; separate file content from transaction data. |
+
+| Identity | OIDC via BSAIPL-approved identity provider; Keycloak only if company has no existing IdP and approves self-hosting. | Avoid bespoke authentication. Local dev may use seeded mock users only. |
+
+| Deployment | Docker containers; private cloud/VPC or on-premises environment approved by BSAIPL IT; Nginx/reverse proxy. | Sensitive plant and commercial data; deploy behind VPN/private network where possible. |
+
+| Observability | Structured JSON logs, health/readiness endpoints, error tracking approved by IT, DB metrics. | Supports imports, reconciliation, audit and plant support. |
+
+[TABLE END]
+
+
+2. System context and architecture
+
+[Plant / Finance / Procurement / QC Users]              |         HTTPS / OIDC              |      [React + TypeScript UI]              |        Versioned REST API              |       [FastAPI Modular App]       |         |         |   Masters   Ledgers   Cost Engine       |         |         |       +---- [PostgreSQL] ---+                  |       [Background Worker + Redis]          |         |          |      Imports   Alerts     Exports          | [Approved source files / SAP exports][Object Storage] <- attachments / imported files / reports[Company IdP] ---- OIDC authentication[Future adapters] SAP read-only / weighbridge / meter / SCADA (not MVP)
+
+The application must not connect to plant control networks in v1.0. Future SCADA/PLC ingestion must be read-only, isolated behind an approved interface or data historian and reviewed by OT/IT security. Never expose PLCs directly to the web application.
+
+3. Repository structure
+
+grainpulse/├── frontend/│   ├── src/app/           # router, auth, layout│   ├── src/features/      # procurement, quality, inventory, production, costs│   ├── src/components/    # shared UI components│   ├── src/api/           # generated/typed API client│   └── src/schemas/       # frontend validation schemas├── backend/│   ├── app/main.py│   ├── app/core/          # settings, auth, permissions, logging│   ├── app/modules/│   │   ├── masters/│   │   ├── procurement/│   │   ├── quality/│   │   ├── inventory/│   │   ├── production/│   │   ├── utilities/│   │   ├── costing/│   │   ├── imports/│   │   └── audit/│   ├── app/db/            # session, models, migrations│   ├── app/jobs/          # import, alerts, exports│   └── tests/├── infra/                 # Docker, proxy, deployment manifests├── docs/                  # requirements, SOP, data dictionary└── README.md
+
+4. Environment configuration
+
+
+[TABLE START]
+
+| Variable | Purpose | Handling |
+
+| APP_ENV | development / test / staging / production | Required; production refuses debug mode. |
+
+| DATABASE_URL | PostgreSQL connection | Secret manager only; TLS required for remote DB. |
+
+| REDIS_URL | Job queue connection | Secret manager; private network. |
+
+| OIDC_ISSUER_URL | Company identity issuer | Set after IdP approval. |
+
+| OIDC_CLIENT_ID / SECRET | OIDC app credentials | Secret manager; secret never in frontend build. |
+
+| OBJECT_STORAGE_ENDPOINT / BUCKET | Attachment and import storage | Private bucket; encryption enabled. |
+
+| APP_TIMEZONE | Asia/Kolkata | Fixed for app display; timestamps stored UTC. |
+
+| CURRENCY_CODE | INR | Config value; store amounts in numeric decimal. |
+
+| DEFAULT_STANDARD_TEMP_C | 20.0 | Only default display/reference; product/plant override requires approval. |
+
+| UPLOAD_MAX_MB | Configurable, e.g. 25 | Enforce server-side and reverse-proxy limits. |
+
+| LOG_LEVEL | INFO in production | Never log passwords, tokens, bank details or file contents. |
+
+[TABLE END]
+
+
+5. Domain model and database tables
+
+Use UUID primary keys, created_at/updated_at timestamps in UTC, created_by/updated_by user IDs, and source_system/source_record_id on imported or integrated records. Store money and physical measurements as NUMERIC; never use binary floating point for accounting calculations.
+
+
+[TABLE START]
+
+| Table | Key fields / purpose | Important constraints |
+
+| plant | id, code, name, timezone, active | Single Bokaro plant seeded; model supports future sites but do not expose multi-site UI in v1.0. |
+
+| app_user / role / user_role | OIDC subject, name, email, role, active | Identity subject unique; deactivate, do not delete historical users. |
+
+| supplier | id, code, name, GSTIN, SAP vendor code, active | Supplier code unique; SAP mapping unique when present. |
+
+| grain_type | id, code, name, default UOM, moisture standard, active | Version specifications separately; grain types are configurable. |
+
+| product | id, code, name, product family, UOM, ABV basis, active | Fuel ethanol seeded; ENA can be configured but costing disabled until approved. |
+
+| storage_location | id, code, name, type | Type: receiving, quarantine, available, production, rejected. |
+
+| uom_conversion | from_uom, to_uom, factor, effective dates | No implicit conversion if no approved conversion exists. |
+
+| supplier_price | supplier, grain_type, price, currency, UOM, effective_from/to, source | Effective-dated; purchase invoice amount remains transaction truth. |
+
+| goods_receipt | GRN no, supplier, PO, date, vehicle, gross/tare/net kg, status, invoice refs | Unique GRN/source key; net = gross − tare; positive quantity. |
+
+| receipt_charge | receipt_id, charge_type, amount, recoverable_flag, tax_code | Child table; finance policy defines inclusion in landed cost. |
+
+| quality_sample | sample_id, linked_entity, sample_time, sampler, specification_version, status | Linked to receipt or production output; preserve historical spec. |
+
+| quality_result | sample_id, test_code, numeric/text value, UOM, method, pass status | One result per test/sample/version; range validation. |
+
+| inventory_lot | id, grain_type, receipt_id, lot_code, location, status | Lot is traceability entity; quantity is derived from movements. |
+
+| stock_movement | id, movement_type, item, lot, from/to location, qty, UOM, ref, posted_at | Immutable after posting; reversal uses counter-entry; prohibit negative available stock. |
+
+| production_run | run_id, start/end, shift, product_id, status, supervisor, process_area | Allow continuous run/shift model; overlap warnings; approved records immutable without reopen. |
+
+| production_input | run_id, input_type, item_id, lot_id nullable, qty, UOM, source_movement_id | Unallocated lot permitted but visibly flagged. |
+
+| production_output | run_id, product_id, observed_volume, standard_volume, saleable_standard_volume, rejected_standard_volume, temp, ABV, sample_id | Store measured fields independently; calculate KL and KLAA in service layer. |
+
+| utility_meter | meter_id, utility_type, UOM, location, active | Meter type and conversion controlled by master. |
+
+| utility_reading | meter_id, start/end time, opening/closing, quantity, run/period allocation, source | Non-negative quantity; rollover only if configured. |
+
+| input_item / input_rate | chemicals, enzymes, nutrients, consumables; rate and effective date | Rate source, currency, UOM and approval required. |
+
+| cost_policy_version | effective date, included cost categories, tax rule, allocation rule, approved_by | Immutable after use; new version for changes. |
+
+| cost_calculation | period/run, output basis, cost components, formula version, completeness, locked_by | Recalculable draft; locked snapshot preserved. |
+
+| import_batch / import_row | file metadata, checksum, mapping, row status, error, idempotency key | Checksum+source key deduplication; no double posting. |
+
+| attachment | storage key, filename, MIME, size, checksum, linked record | Private storage; virus scan state; download audited. |
+
+| audit_event | actor, action, entity, entity_id, before/after JSON, reason, timestamp | Append-only; restricted delete; retention per company policy. |
+
+| alert_rule / alert_event | metric, threshold, period, enabled, recipients, status | Rules default inactive until baseline and owners configure. |
+
+[TABLE END]
+
+
+6. Calculation and accounting logic
+
+6.1 General calculation principles
+
+Use Decimal/NUMERIC values with defined precision; round only for display and approved postings. Recommended stored precision: quantities 3–6 decimals depending UOM; money 2 decimals; rates 6 decimals.
+
+Every calculated metric stores formula_version, calculation_timestamp, source record IDs, cost-policy version and completeness status.
+
+Use one consistent cutoff timestamp and plant time zone when aggregating a period.
+
+Distinguish observed, standard-volume, estimated, allocated and approved values.
+
+If a required input is missing, return NULL/“not calculated” with reason; do not substitute zero.
+
+6.2 Weighment
+
+net_weight_kg = gross_weight_kg - tare_weight_kgValidation: gross_weight_kg > tare_weight_kg > 0If supplier challan weight differs from weighbridge weight, store both and flag variance.
+
+6.3 Landed grain cost
+
+eligible_landed_amount = invoice_base_amount  + freight_amount  + unloading_handling_amount  + non_recoverable_tax_amount  + other_approved_landed_charges  - trade_discount_amountlanded_cost_per_kg = eligible_landed_amount / accepted_net_weight_kgExclude recoverable GST/input tax credit by default.Finance Controller approves the inclusion policy and any exception.
+
+Quality-normalised procurement comparison (optional display only):
+
+equivalent_weight_at_standard_moisture = actual_net_kg  * (100 - actual_moisture_pct)  / (100 - standard_moisture_pct)normalised_cost_per_kg = eligible_landed_amount  / equivalent_weight_at_standard_moisture
+
+This normalisation is for supplier comparison only. Do not change posted inventory quantity or invoice liability with this formula unless procurement/finance formally approves the method.
+
+6.4 Inventory cost and issue valuation
+
+Moving weighted average (MWA) unit cost after a receipt:new_mwa = ((old_available_qty * old_mwa) + (accepted_receipt_qty * receipt_landed_cost_per_kg))          / (old_available_qty + accepted_receipt_qty)Issue cost = issued_qty * MWA applicable at posting timeLot references are retained for traceability even when costing is MWA.
+
+Do not combine quarantined or rejected inventory in available stock or MWA. Handle returns/reversals through ledger movements. If company SAP uses a different inventory valuation method, the analytical cost view must be labelled as a management view and reconciled separately.
+
+6.5 Output volume and absolute alcohol
+
+standard_volume_l = total approved volume at reference temperature (normally 20 C)saleable_standard_volume_l = saleable quantity expressed at the same reference basissaleable_KL = saleable_standard_volume_l / 1000saleable_KLAA = saleable_standard_volume_l * (ABV_percent / 100) / 1000Use saleable_KL / saleable_KLAA for cost-per-saleable-unit metrics.Use ABV % v/v from approved test / instrument source. Validate that saleable + rejected standard volume does not exceed total standard volume. Use saleable standard volume for cost-per-saleable-KL and cost-per-saleable-KLAA. If standard volume is unavailable, keep observed volume and flag output basis as unverified.
+
+6.6 Grain intensity and yield
+
+grain_intensity_kg_per_kl_product = posted_grain_issue_kg / saleable_KLgrain_intensity_kg_per_KLAA = posted_grain_issue_kg / saleable_KLAAIf multiple feedstocks are used, show total intensity and a feedstock-wise breakdown.Do not calculate theoretical starch conversion efficiency without approved starch content,moisture, theoretical yield factor and process-loss methodology.
+
+6.7 Utility intensity and utility cost
+
+steam_intensity_kg_per_kl = steam_kg / saleable_KLpower_intensity_kwh_per_kl = electricity_kwh / saleable_KLwater_intensity_m3_per_kl = process_water_m3 / saleable_KLutility_cost = sum(approved utility_quantity * effective approved tariff)For captive power, record generated, consumed, exported and allocated quantities separately.Never apply grid tariff to captive power unless finance approves the valuation method.
+
+6.8 Variable manufacturing cost
+
+direct_material_cost = grain_issue_cost + chemicals_cost + enzymes_cost                     + nutrients_cost + approved variable consumablesutility_cost = steam_cost + electricity_cost + water_cost + approved process fuel costvariable_manufacturing_cost = direct_material_cost + utility_costvariable_cost_per_kl = variable_manufacturing_cost / saleable_KLvariable_cost_per_KLAA = variable_manufacturing_cost / saleable_KLAAExcluded in v1.0: fixed salaries, depreciation, finance cost, corporate overhead,fixed maintenance contracts and unapproved overhead allocations.
+
+Report gross variable manufacturing cost before by-product credit. Capture DDGS/CO₂ quantities and actual sales separately. Any net-by-product cost view requires an approved CFO policy and a separately versioned calculation.
+
+7. API design
+
+Base path: /api/v1. Use JSON over HTTPS. All write endpoints require authentication, permission check, request ID, audit and idempotency for imports/posting actions. API timestamps are ISO 8601 UTC; UI displays Asia/Kolkata.
+
+
+[TABLE START]
+
+| Method / path | Purpose | Permission / behavior |
+
+| GET /health/live, /health/ready | Liveness/readiness | No sensitive details in public health response. |
+
+| GET /api/v1/masters/grain-types | List grain type masters | masters.read |
+
+| POST /api/v1/receipts | Create goods receipt draft | receipts.create |
+
+| POST /api/v1/receipts/{id}/submit | Submit receipt for QC | receipts.submit |
+
+| POST /api/v1/receipts/{id}/qc-decision | Record QC decision | quality.approve |
+
+| POST /api/v1/receipts/{id}/post | Post accepted receipt to stock | inventory.post_receipt |
+
+| GET /api/v1/inventory/balances | Stock balance as-of cutoff | inventory.read |
+
+| POST /api/v1/inventory/movements | Create issue/transfer/adjustment request | inventory.create_movement |
+
+| POST /api/v1/production-runs | Create production run draft | production.create |
+
+| POST /api/v1/production-runs/{id}/submit | Submit production run | production.submit |
+
+| POST /api/v1/production-runs/{id}/approve | Approve run | production.approve |
+
+| POST /api/v1/utility-readings | Create utility reading | utilities.create |
+
+| GET /api/v1/analytics/summary | Plant KPI summary | analytics.read |
+
+| GET /api/v1/analytics/unit-cost | Cost breakdown and drilldown | costs.read |
+
+| POST /api/v1/imports/{type} | Upload CSV file and validate | imports.create |
+
+| GET /api/v1/imports/{id}/preview | Preview validation results | imports.read |
+
+| POST /api/v1/imports/{id}/commit | Commit approved rows | imports.commit |
+
+| GET /api/v1/audit-events | Search audit history | audit.read |
+
+[TABLE END]
+
+
+7.1 Example goods receipt request
+
+{  "supplier_code": "SUP-001",  "po_reference": "PO-2026-00421",  "receipt_at": "2026-11-07T04:30:00Z",  "grain_type_code": "BROKEN_RICE",  "vehicle_number": "JH09AB1234",  "weighbridge_ticket": "WB-0000912",  "gross_weight_kg": "42180.000",  "tare_weight_kg": "15120.000",  "invoice_base_amount": "756000.00",  "freight_amount": "18000.00",  "unloading_amount": "2500.00",  "non_recoverable_tax_amount": "0.00",  "recoverable_gst_amount": "136080.00",  "discount_amount": "0.00",  "attachments": ["att_01", "att_02"]}
+
+Illustrative payload only. Values, tax treatment, grain code and supplier code are not BSAIPL actual data. Backend must compute net weight rather than trusting a client-supplied net value.
+
+7.2 Example production run request
+
+{  "production_date": "2026-11-07",  "shift_code": "A",  "start_at": "2026-11-07T00:00:00Z",  "end_at": "2026-11-07T08:00:00Z",  "product_code": "FUEL_ETHANOL",  "source_record_id": "SHIFT-REPORT-2026-11-07-A",  "inputs": [    {"input_type": "GRAIN", "grain_type_code": "BROKEN_RICE", "quantity_kg": "18500.000", "lot_id": null},    {"input_type": "ENZYME", "item_code": "ENZ-A", "quantity": "12.500", "uom": "KG"}  ],  "outputs": [    {"product_code": "FUEL_ETHANOL", "standard_volume_l": "24500.000", "abv_percent": "99.6", "saleable_standard_volume_l": "24400.000", "rejected_standard_volume_l": "100.000", "sample_id": "QC-OUT-991"}  ],  "utility_reading_ids": ["UT-STEAM-001", "UT-POWER-001"],  "ddgs_quantity_kg": "5300.000"}
+
+8. CSV import contracts
+
+All imports use UTF-8 CSV, comma delimiter, header row, dot decimal separator, ISO dates (YYYY-MM-DD) and ISO timestamps with explicit offset or UTC. Empty numeric cells are NULL, never zero. Each row needs a stable source key or external ID. Import job provides preview, row errors, duplicate detection and commit.
+
+
+[TABLE START]
+
+| Import type | Required headers | Optional / notes |
+
+| grain_receipts | source_id, receipt_date, supplier_code, grain_type_code, vehicle_number, gross_weight_kg, tare_weight_kg, weighbridge_ticket | po_reference, invoice_number, invoice_date, invoice_base_amount, freight_amount, unloading_amount, non_recoverable_tax_amount, recoverable_gst_amount, discount_amount, location_code. |
+
+| quality_results | source_id, linked_receipt_source_id, sample_id, sample_date, test_code, result_value, result_uom, method | spec_version, sampler, lab, pass_status, attachment_ref. One test per row. |
+
+| opening_inventory | source_id, snapshot_date, grain_type_code, location_code, lot_code, quantity_kg, status | unit_cost_per_kg, cost_source, as_of_cutoff, approved_by. Must be approved opening balance. |
+
+| grain_issues | source_id, issue_date, production_source_id, grain_type_code, quantity_kg | lot_code (nullable), from_location, approved_by, reason. |
+
+| production_runs | source_id, production_date, start_at, end_at, shift_code, product_code, standard_volume_l, abv_percent | observed_volume_l, temperature_c, saleable_standard_volume_l, rejected_standard_volume_l, qc_sample_id, supervisor_code, status. |
+
+| production_inputs | source_id, production_source_id, input_type, item_code, quantity, uom | grain_type_code, lot_code, unit_rate, rate_source. |
+
+| utility_readings | source_id, utility_type, meter_code, reading_date, quantity, uom | start_at, end_at, opening_reading, closing_reading, cost_rate, cost_rate_uom, allocation_method. |
+
+| rate_master | source_id, item_code, rate, rate_uom, effective_from | effective_to, supplier_code, grain_type_code, currency, approved_by, source_document. |
+
+[TABLE END]
+
+
+8.1 Import validation sequence
+
+Upload: enforce file type, size, checksum and malware scan.
+
+Parse: verify headers, encoding, date/decimal format and row count.
+
+Map: resolve supplier, grain type, product, location and item codes to active masters.
+
+Validate: business rules, referential integrity, duplicate source ID, quantity sign, date range and required evidence.
+
+Preview: show accepted, warning and rejected row counts; provide downloadable row-level error report.
+
+Commit: post only user-approved rows in one controlled transaction or chunk with idempotency key.
+
+Reconcile: source row count, quantity totals and monetary totals against import control totals; mark reconciled or exception.
+
+9. Security, privacy and audit controls
+
+Use OIDC; no plaintext passwords. If local fallback is approved, use Argon2id, MFA and reset workflow managed by a vetted identity component.
+
+Enforce permissions on every API route and record-level action; hiding UI controls is not security.
+
+Encrypt traffic with TLS 1.2+; encrypt database, object storage and backups at rest using approved key management.
+
+Keep secrets in secret manager/environment injection; never commit secrets or store them in frontend code.
+
+Use parameterised queries and ORM; input validation; output encoding; CSRF protections if cookie-based auth; rate limiting for auth/upload endpoints.
+
+Virus scan uploaded documents; private object storage; signed time-limited download URLs; log file downloads.
+
+Append-only audit log for transaction posting, approval, cost policy changes, imports, exports, user role changes and period reopen.
+
+No direct browser-to-database connection. No public exposure of database, Redis, object store or OT networks.
+
+Retain records and logs per BSAIPL-approved retention schedule and applicable legal/contractual requirements; do not invent retention periods.
+
+Perform dependency scanning, secret scanning, SAST and a pre-production security review.
+
+10. Data quality and reconciliation controls
+
+
+[TABLE START]
+
+| Control | Expected behavior |
+
+| Receipt control total | Compare gross/tare/net and invoice quantity. Any variance beyond configured tolerance is flagged. |
+
+| Stock roll-forward | Opening + receipts + returns + gains − issues − transfers out − losses = closing; run by item/location/lot. |
+
+| Production reconciliation | Production output by product and period ties to source shift report and tank/dispatch records where available. |
+
+| Utility reconciliation | Meter opening/closing values tie to utility report; allocated quantity sums to source meter quantity. |
+
+| Cost reconciliation | Grain issue cost uses stored MWA snapshot or approved lot cost; sum of components ties to total variable cost. |
+
+| Import reconciliation | Count, weight and value totals match source export control totals; duplicate rows are not reposted. |
+
+| Audit reconciliation | Any change to approved record has a linked reopen/reversal or correction event. |
+
+[TABLE END]
+
+
+11. Testing and performance expectations
+
+Unit test every formula, rounding rule, status transition, permission check and import validation.
+
+Integration test receipt → QC → stock → issue → production → cost report with a full trace path.
+
+Use test data with multiple grain types, two suppliers, accepted/rejected loads, missing tests, strength variation, stock reversals and meter rollover.
+
+Load test dashboard and import processing using a representative pilot dataset sized by BSAIPL IT; initial goal 50 concurrent authenticated users unless actual requirement differs.
+
+Run backup restore test and test failed-job retry/idempotency before production go-live.
+
+12. Technical decisions requiring customer sign-off
+
+
+[TABLE START]
+
+| Decision | Recommended default | Sign-off owner |
+
+| Hosting | Private cloud/VPC in company-approved region or on-prem if required. | IT / Management |
+
+| Identity | Existing company OIDC/SSO provider. | IT |
+
+| SAP data access | Approved CSV/export first; read-only API/IDoc/OData interface after mapping. | SAP owner / IT |
+
+| Inventory valuation | MWA analytical cost; reconcile to SAP valuation. | CFO / SAP Finance |
+
+| Standard volume / ABV basis | Approved lab or certified instrument reading, reference temperature 20°C where applicable. | QC / Plant Head |
+
+| Cost inclusion | Direct variable inputs and approved variable utilities only. | CFO |
+
+| DDGS treatment | Separate physical/sales contribution; no automatic cost credit in v1.0. | CFO / Commercial |
+
+| Data retention / backup | Company policy; proposed RPO 24h, RTO 8 business hours for MVP. | IT / Compliance |
+
+[TABLE END]
