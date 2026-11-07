@@ -14,6 +14,8 @@ from app.db.models.user import User
 from app.core.auth import get_current_user, require_permission
 from app.core.rbac import PermissionEnum
 from app.modules.production.service import calculate_production_output_volumes
+from app.modules.inventory.service import get_or_create_stock_balance
+from app.db.models.inventory import StockBalance, StockMovement, InventoryLot
 from app.modules.audit.service import log_audit_event
 from app.core.governance import check_period_not_locked
 
@@ -197,7 +199,7 @@ def get_production_runs(
     limit: int = 100,
     offset: int = 0,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_permission(PermissionEnum.PRODUCTION_VIEW))
 ):
     query = db.query(ProductionRun)
     if start_date:
@@ -216,7 +218,7 @@ def get_production_runs(
 def get_production_run_by_id(
     run_id: str,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_permission(PermissionEnum.PRODUCTION_VIEW))
 ):
     run = db.query(ProductionRun).filter(ProductionRun.id == run_id).first()
     if not run:
@@ -231,6 +233,18 @@ def create_production_run(
 ):
     # Business Governance: Enforce period locking
     check_period_not_locked(db, payload.production_date)
+
+    # Validate temporal sequencing and product existence (H-04)
+    if payload.start_time >= payload.end_time:
+        raise HTTPException(status_code=400, detail="start_time must be strictly before end_time")
+
+    product = db.query(Product).filter(Product.id == payload.product_id).first()
+    if not product:
+        raise HTTPException(status_code=400, detail="Invalid product_id: product does not exist")
+
+    for out in payload.outputs:
+        if out.standard_volume_l <= Decimal("0"):
+            raise HTTPException(status_code=400, detail="Output standard_volume_l must be strictly greater than zero")
 
     now_utc = datetime.now(timezone.utc)
     date_str = payload.production_date.strftime("%Y%m%d")
@@ -258,10 +272,60 @@ def create_production_run(
     db.add(run)
     db.flush()
 
-    # Add Inputs
+    # Add Inputs with automated grain costing and inventory issue linking (C-03, H-04)
     for inp in payload.inputs:
         cost_unit = inp.unit_cost or Decimal("0")
-        if cost_unit == Decimal("0") and inp.item_id:
+        src_mov_id = inp.source_movement_id
+
+        if inp.input_type == "GRAIN":
+            g_id = inp.grain_type_id
+            lot = None
+            if inp.lot_id:
+                lot = db.query(InventoryLot).filter(InventoryLot.id == inp.lot_id).first()
+                if lot and not g_id:
+                    g_id = lot.grain_type_id
+
+            loc = db.query(StorageLocation).filter(StorageLocation.plant_code == "BOKARO", StorageLocation.active == True).first()
+            loc_id = loc.id if loc else None
+            balance = get_or_create_stock_balance(db, g_id, loc_id) if g_id and loc_id else None
+
+            if cost_unit == Decimal("0"):
+                if lot and lot.landed_cost_per_kg > Decimal("0"):
+                    cost_unit = lot.landed_cost_per_kg
+                elif balance and balance.moving_weighted_average_cost > Decimal("0"):
+                    cost_unit = balance.moving_weighted_average_cost
+
+            # Automatically decrement inventory and link stock movement if not already linked (C-03)
+            if not src_mov_id and g_id and loc_id and balance and balance.available_quantity_kg >= inp.quantity:
+                balance.available_quantity_kg -= inp.quantity
+                if lot and lot.current_quantity_kg >= inp.quantity:
+                    lot.current_quantity_kg -= inp.quantity
+                    if lot.current_quantity_kg == Decimal("0"):
+                        lot.status = "DEPLETED"
+
+                mov_count = db.query(StockMovement).count() + 1
+                mov_num = f"MOV-ISS-{now_utc.year}-{now_utc.strftime('%m%d%H%M%S')}-{mov_count:04d}"
+                mov = StockMovement(
+                    movement_number=mov_num,
+                    plant_code="BOKARO",
+                    movement_type="ISSUE_PRODUCTION",
+                    grain_type_id=g_id,
+                    lot_id=lot.id if lot else None,
+                    from_location_id=loc_id,
+                    quantity_kg=inp.quantity,
+                    unit_cost=cost_unit,
+                    total_cost=(inp.quantity * cost_unit).quantize(Decimal("0.01")),
+                    reference_type="PRODUCTION_RUN",
+                    reference_id=run.run_number,
+                    posted_at=now_utc,
+                    posted_by=current_user.username,
+                    reason=f"Issued grain to production run {run.run_number}"
+                )
+                db.add(mov)
+                db.flush()
+                src_mov_id = mov.id
+
+        elif cost_unit == Decimal("0") and inp.item_id:
             rate_obj = db.query(InputRate).filter(
                 InputRate.item_id == inp.item_id,
                 InputRate.effective_from <= now_utc
@@ -280,11 +344,11 @@ def create_production_run(
             uom=inp.uom,
             unit_cost=cost_unit,
             total_cost=tot_cost,
-            source_movement_id=inp.source_movement_id,
+            source_movement_id=src_mov_id,
             is_unallocated_lot=inp.is_unallocated_lot
         ))
 
-    # Add Outputs
+    # Add Outputs (Default QC status to PENDING per H-05)
     for out in payload.outputs:
         saleable_kl, saleable_klaa = calculate_production_output_volumes(
             standard_volume_l=out.standard_volume_l,
@@ -305,7 +369,7 @@ def create_production_run(
             saleable_kl=saleable_kl,
             saleable_klaa=saleable_klaa,
             sample_id=out.sample_id,
-            qc_status="ACCEPTED"
+            qc_status="PENDING"
         ))
 
     # Add DDGS Record if specified

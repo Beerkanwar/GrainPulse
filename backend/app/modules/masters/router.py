@@ -1,5 +1,6 @@
+import re
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 from typing import List, Optional
 from decimal import Decimal
@@ -15,6 +16,8 @@ from app.modules.audit.service import log_audit_event
 
 router = APIRouter(prefix="/masters", tags=["Master Data"])
 
+GSTIN_REGEX = re.compile(r"^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$")
+
 # Schemas
 class SupplierCreate(BaseModel):
     code: str
@@ -29,6 +32,18 @@ class SupplierCreate(BaseModel):
     state: Optional[str] = "Jharkhand"
     payment_terms: Optional[str] = None
     active: bool = True
+
+    @field_validator("gstin")
+    @classmethod
+    def validate_gstin(cls, v: Optional[str]) -> Optional[str]:
+        if v is None or not v.strip():
+            return None
+        cleaned = v.strip().upper()
+        if not GSTIN_REGEX.match(cleaned):
+            raise ValueError(
+                f"Invalid Indian GSTIN format: '{v}'. Expected 15 characters, e.g. 20AAACB1234F1Z5."
+            )
+        return cleaned
 
 class SupplierResponse(SupplierCreate):
     id: str
@@ -91,7 +106,7 @@ class InputItemResponse(BaseModel):
 def get_suppliers(
     active_only: bool = False,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_permission(PermissionEnum.MASTERS_VIEW))
 ):
     query = db.query(Supplier)
     if active_only:
@@ -104,9 +119,19 @@ def create_supplier(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission(PermissionEnum.MASTERS_EDIT))
 ):
-    existing = db.query(Supplier).filter(Supplier.code == supplier_data.code).first()
+    existing = db.query(Supplier).filter(Supplier.code == supplier_data.code.strip().upper()).first()
     if existing:
         raise HTTPException(status_code=400, detail=f"Supplier with code '{supplier_data.code}' already exists")
+
+    if supplier_data.sap_vendor_code and supplier_data.sap_vendor_code.strip():
+        existing_sap = db.query(Supplier).filter(
+            Supplier.sap_vendor_code == supplier_data.sap_vendor_code.strip()
+        ).first()
+        if existing_sap:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Supplier with SAP vendor code '{supplier_data.sap_vendor_code}' already exists"
+            )
 
     supplier = Supplier(
         code=supplier_data.code.strip().upper(),
@@ -134,7 +159,7 @@ def create_supplier(
         entity_type="SUPPLIER",
         entity_id=supplier.id,
         actor=current_user,
-        after_state={"code": supplier.code, "name": supplier.name, "gstin": supplier.gstin},
+        after_state={"code": supplier.code, "name": supplier.name, "gstin": supplier.gstin, "sap_vendor_code": supplier.sap_vendor_code},
         reason="Created new supplier master"
     )
     db.commit()
@@ -152,7 +177,18 @@ def update_supplier(
     if not supplier:
         raise HTTPException(status_code=404, detail="Supplier not found")
 
-    before_state = {"name": supplier.name, "gstin": supplier.gstin, "active": supplier.active}
+    if supplier_data.sap_vendor_code and supplier_data.sap_vendor_code.strip():
+        existing_sap = db.query(Supplier).filter(
+            Supplier.sap_vendor_code == supplier_data.sap_vendor_code.strip(),
+            Supplier.id != supplier_id
+        ).first()
+        if existing_sap:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Supplier with SAP vendor code '{supplier_data.sap_vendor_code}' already exists"
+            )
+
+    before_state = {"name": supplier.name, "gstin": supplier.gstin, "sap_vendor_code": supplier.sap_vendor_code, "active": supplier.active}
 
     supplier.name = supplier_data.name.strip()
     supplier.category = supplier_data.category
@@ -174,7 +210,7 @@ def update_supplier(
         entity_id=supplier.id,
         actor=current_user,
         before_state=before_state,
-        after_state={"name": supplier.name, "gstin": supplier.gstin, "active": supplier.active},
+        after_state={"name": supplier.name, "gstin": supplier.gstin, "sap_vendor_code": supplier.sap_vendor_code, "active": supplier.active},
         reason="Updated supplier master details"
     )
     db.commit()
@@ -185,7 +221,7 @@ def update_supplier(
 def get_grain_types(
     active_only: bool = False,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_permission(PermissionEnum.MASTERS_VIEW))
 ):
     query = db.query(GrainType)
     if active_only:
@@ -196,7 +232,7 @@ def get_grain_types(
 def get_products(
     active_only: bool = False,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_permission(PermissionEnum.MASTERS_VIEW))
 ):
     query = db.query(Product)
     if active_only:
@@ -206,14 +242,14 @@ def get_products(
 @router.get("/storage-locations", response_model=List[StorageLocationResponse])
 def get_storage_locations(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_permission(PermissionEnum.MASTERS_VIEW))
 ):
     return db.query(StorageLocation).filter(StorageLocation.active == True).order_by(StorageLocation.code).all()
 
 @router.get("/input-items", response_model=List[InputItemResponse])
 def get_input_items(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_permission(PermissionEnum.MASTERS_VIEW))
 ):
     items = db.query(InputItem).filter(InputItem.active == True).order_by(InputItem.category, InputItem.name).all()
     results = []

@@ -74,7 +74,7 @@ def get_quality_samples(
     limit: int = 100,
     offset: int = 0,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_permission(PermissionEnum.QUALITY_VIEW))
 ):
     query = db.query(QualitySample)
     if status_filter:
@@ -87,7 +87,7 @@ def get_quality_samples(
 def get_sample_by_id(
     sample_id: str,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_permission(PermissionEnum.QUALITY_VIEW))
 ):
     sample = db.query(QualitySample).filter(QualitySample.id == sample_id).first()
     if not sample:
@@ -163,6 +163,7 @@ def submit_sample_decision(
         user=current_user,
         accepted_weight_kg=payload.accepted_weight_kg,
         rejected_weight_kg=payload.rejected_weight_kg,
-        deviation_reason=payload.deviation_reason
+        deviation_reason=payload.deviation_reason,
+        remarks=payload.remarks
     )
 

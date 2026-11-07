@@ -55,7 +55,7 @@ GrainPulse bridges gate weighbridge operations, laboratory quality tests, silo i
 
 GrainPulse v1.0.0 has been validated through an independent technical and functional audit:
 
-* **Automated Unit & Integration Tests:** 26 tests passed (100%) in `backend/tests/`.
+* **Automated Unit & Integration Tests:** 29 tests passed (100%) in `backend/tests/`.
 * **Automated Browser E2E Headless Tests:** 7 tests passed (100%) in `frontend/scripts/audit_e2e_browser.js`.
 * **Zero Runtime Crashes:** All Decimal serialization and formatting bugs resolved.
 * **Frontend Production Build:** Verified clean TypeScript build with Vite and Tailwind CSS.

@@ -66,7 +66,7 @@ def get_executive_summary(
     end_date: Optional[date] = None,
     grain_type_id: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_permission(PermissionEnum.ANALYTICS_VIEW))
 ):
     # Default to current month or last 30 days
     if not end_date:
@@ -163,9 +163,17 @@ def get_executive_summary(
         val = sum([Decimal(str(b.available_quantity_kg or 0)) * Decimal(str(b.moving_weighted_average_cost or 0)) for b in balances], Decimal("0"))
         current_mwa = (val / total_avail_kg).quantize(Decimal("0.0001"))
 
-    # 6. Exceptions and Badges
-    exceptions_count = db.query(GoodsReceipt).filter(GoodsReceipt.status.in_(["DRAFT", "QC_PENDING"])).count()
-    exceptions_count += db.query(ProductionRun).filter(ProductionRun.status.in_(["DRAFT", "SUBMITTED"])).count()
+    # 6. Exceptions and Badges scoped to period (H-14)
+    exceptions_count = db.query(GoodsReceipt).filter(
+        GoodsReceipt.status.in_(["DRAFT", "QC_PENDING"]),
+        GoodsReceipt.receipt_date >= start_dt,
+        GoodsReceipt.receipt_date <= end_dt
+    ).count()
+    exceptions_count += db.query(ProductionRun).filter(
+        ProductionRun.status.in_(["DRAFT", "SUBMITTED"]),
+        ProductionRun.production_date >= start_date,
+        ProductionRun.production_date <= end_date
+    ).count()
 
     is_locked = db.query(PeriodLock).filter(
         PeriodLock.status == "LOCKED",
@@ -203,7 +211,7 @@ def get_cost_trends(
     start_date: Optional[date] = None,
     end_date: Optional[date] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_permission(PermissionEnum.ANALYTICS_VIEW))
 ):
     if not end_date:
         end_date = datetime.now(timezone.utc).date()
@@ -256,9 +264,9 @@ def get_supplier_performance(
     start_date: Optional[date] = None,
     end_date: Optional[date] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_permission(PermissionEnum.ANALYTICS_VIEW))
 ):
-    query = db.query(GoodsReceipt).filter(GoodsReceipt.status.in_(["POSTED", "ACCEPTED", "REJECTED"]))
+    query = db.query(GoodsReceipt).filter(GoodsReceipt.status.in_(["POSTED", "ACCEPTED", "ACCEPTED_WITH_DEVIATION", "REJECTED"]))
     if start_date:
         query = query.filter(GoodsReceipt.receipt_date >= datetime.combine(start_date, datetime.min.time()).replace(tzinfo=timezone.utc))
     if end_date:
@@ -279,7 +287,7 @@ def get_supplier_performance(
                 "count": 0
             }
         suppliers_data[s_id]["accepted_kg"] += Decimal(str(r.accepted_weight_kg or 0))
-        suppliers_data[s_id]["total_landed_amt"] += Decimal(str(r.eligible_landed_amount or 0)) if r.status in ["POSTED", "ACCEPTED"] else Decimal("0")
+        suppliers_data[s_id]["total_landed_amt"] += Decimal(str(r.eligible_landed_amount or 0)) if r.status in ["POSTED", "ACCEPTED", "ACCEPTED_WITH_DEVIATION"] else Decimal("0")
         suppliers_data[s_id]["rejected_kg"] += Decimal(str(r.rejected_weight_kg or 0))
         suppliers_data[s_id]["count"] += 1
 
@@ -311,7 +319,7 @@ def get_utility_intensity_trends(
     start_date: Optional[date] = None,
     end_date: Optional[date] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_permission(PermissionEnum.ANALYTICS_VIEW))
 ):
     if not end_date:
         end_date = datetime.now(timezone.utc).date()
@@ -336,25 +344,33 @@ def get_utility_intensity_trends(
 @router.get("/export")
 def export_analytics_data(
     format: str = Query("xlsx", pattern="^(xlsx|csv)$"),
+    start_date: Optional[date] = None,
+    end_date: Optional[date] = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission(PermissionEnum.ANALYTICS_EXPORT))
 ):
-    calcs = db.query(CostCalculation).order_by(CostCalculation.calculation_date.desc()).all()
+    query = db.query(CostCalculation)
+    if start_date:
+        query = query.filter(CostCalculation.calculation_date >= start_date)
+    if end_date:
+        query = query.filter(CostCalculation.calculation_date <= end_date)
+
+    calcs = query.order_by(CostCalculation.calculation_date.desc()).all()
     rows = []
     for c in calcs:
         rows.append({
             "Date": c.calculation_date.isoformat(),
             "Formula Version": c.formula_version,
-            "Saleable KL": float(c.saleable_kl),
-            "Saleable KLAA": float(c.saleable_klaa) if c.saleable_klaa else None,
-            "Grain Cost (INR)": float(c.grain_cost),
-            "Utility Cost (INR)": float(c.utility_cost),
-            "Variable Mfg Cost (INR)": float(c.variable_manufacturing_cost),
-            "Cost per KL (INR)": float(c.cost_per_kl) if c.cost_per_kl else None,
-            "Cost per KLAA (INR)": float(c.cost_per_klaa) if c.cost_per_klaa else None,
-            "Grain Intensity (kg/KL)": float(c.grain_kg_per_kl) if c.grain_kg_per_kl else None,
-            "Steam Intensity (kg/KL)": float(c.steam_kg_per_kl) if c.steam_kg_per_kl else None,
-            "Power Intensity (kWh/KL)": float(c.power_kwh_per_kl) if c.power_kwh_per_kl else None,
+            "Saleable KL": str(c.saleable_kl),
+            "Saleable KLAA": str(c.saleable_klaa) if c.saleable_klaa else None,
+            "Grain Cost (INR)": str(c.grain_cost),
+            "Utility Cost (INR)": str(c.utility_cost),
+            "Variable Mfg Cost (INR)": str(c.variable_manufacturing_cost),
+            "Cost per KL (INR)": str(c.cost_per_kl) if c.cost_per_kl else None,
+            "Cost per KLAA (INR)": str(c.cost_per_klaa) if c.cost_per_klaa else None,
+            "Grain Intensity (kg/KL)": str(c.grain_kg_per_kl) if c.grain_kg_per_kl else None,
+            "Steam Intensity (kg/KL)": str(c.steam_kg_per_kl) if c.steam_kg_per_kl else None,
+            "Power Intensity (kWh/KL)": str(c.power_kwh_per_kl) if c.power_kwh_per_kl else None,
             "Status": c.completeness_status
         })
 

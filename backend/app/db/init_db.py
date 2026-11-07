@@ -1,8 +1,10 @@
 from datetime import datetime, timezone, timedelta
 from decimal import Decimal
+import secrets
 from sqlalchemy.orm import Session
 from app.db.base import Base
 from app.db.session import engine
+from app.core.config import settings
 from app.core.security import get_password_hash
 from app.core.rbac import RoleEnum
 from app.db.models import (
@@ -41,33 +43,52 @@ def init_database(db: Session):
         roles_dict[r.value] = role_obj
 
     # 3. Seed Users for each role
-    seed_users = [
-        ("admin@bsaipl.com", "admin", "admin123", "System Administrator", RoleEnum.ADMIN.value, True),
-        ("planthead@bsaipl.com", "planthead", "planthead123", "Rajesh Sharma (Plant Head)", RoleEnum.PLANT_HEAD.value, False),
-        ("procurement@bsaipl.com", "procurement", "procure123", "Amit Kumar (Procurement Manager)", RoleEnum.PROCUREMENT.value, False),
-        ("stores@bsaipl.com", "stores", "stores123", "Suresh Verma (Stores Manager)", RoleEnum.STORES.value, False),
-        ("qc@bsaipl.com", "qc", "qc123", "Dr. Priya Singh (QC Manager)", RoleEnum.QC.value, False),
-        ("production@bsaipl.com", "production", "prod123", "Vikram Yadav (Production Supervisor)", RoleEnum.PRODUCTION.value, False),
-        ("utilities@bsaipl.com", "utilities", "util123", "Manoj Tiwari (Utilities Operator)", RoleEnum.UTILITIES.value, False),
-        ("finance@bsaipl.com", "finance", "finance123", "Anil Agarwal (Finance Controller)", RoleEnum.FINANCE.value, False),
-        ("auditor@bsaipl.com", "auditor", "audit123", "Internal Audit Team", RoleEnum.AUDITOR.value, False),
-    ]
+    if settings.SEED_DEMO_DATA:
+        seed_users = [
+            ("admin@bsaipl.com", "admin", "admin123", "System Administrator", RoleEnum.ADMIN.value, True),
+            ("planthead@bsaipl.com", "planthead", "planthead123", "Rajesh Sharma (Plant Head)", RoleEnum.PLANT_HEAD.value, False),
+            ("procurement@bsaipl.com", "procurement", "procure123", "Amit Kumar (Procurement Manager)", RoleEnum.PROCUREMENT.value, False),
+            ("stores@bsaipl.com", "stores", "stores123", "Suresh Verma (Stores Manager)", RoleEnum.STORES.value, False),
+            ("qc@bsaipl.com", "qc", "qc123", "Dr. Priya Singh (QC Manager)", RoleEnum.QC.value, False),
+            ("production@bsaipl.com", "production", "prod123", "Vikram Yadav (Production Supervisor)", RoleEnum.PRODUCTION.value, False),
+            ("utilities@bsaipl.com", "utilities", "util123", "Manoj Tiwari (Utilities Operator)", RoleEnum.UTILITIES.value, False),
+            ("finance@bsaipl.com", "finance", "finance123", "Anil Agarwal (Finance Controller)", RoleEnum.FINANCE.value, False),
+            ("auditor@bsaipl.com", "auditor", "audit123", "Internal Audit Team", RoleEnum.AUDITOR.value, False),
+        ]
 
-    for email, username, password, full_name, role_name, is_super in seed_users:
-        user_obj = db.query(User).filter(User.username == username).first()
-        if not user_obj:
-            user_obj = User(
-                username=username,
-                email=email,
-                full_name=full_name,
-                hashed_password=get_password_hash(password),
+        for email, username, password, full_name, role_name, is_super in seed_users:
+            user_obj = db.query(User).filter(User.username == username).first()
+            if not user_obj:
+                user_obj = User(
+                    username=username,
+                    email=email,
+                    full_name=full_name,
+                    hashed_password=get_password_hash(password),
+                    plant_code="BOKARO",
+                    is_active=True,
+                    is_superuser=is_super
+                )
+                user_obj.roles.append(roles_dict[role_name])
+                db.add(user_obj)
+                db.commit()
+    else:
+        # In non-demo mode, ensure at least one administrative account exists if none present
+        admin_count = db.query(User).filter(User.is_superuser == True).count()
+        if admin_count == 0:
+            initial_password = secrets.token_urlsafe(16)
+            admin_user = User(
+                username="admin",
+                email="admin@bsaipl.com",
+                full_name="System Administrator",
+                hashed_password=get_password_hash(initial_password),
                 plant_code="BOKARO",
                 is_active=True,
-                is_superuser=is_super
+                is_superuser=True
             )
-            user_obj.roles.append(roles_dict[role_name])
-            db.add(user_obj)
+            admin_user.roles.append(roles_dict[RoleEnum.ADMIN.value])
+            db.add(admin_user)
             db.commit()
+            print(f"[SECURITY] Created initial system administrator account: username='admin', password='{initial_password}'")
 
     # 4. Seed Grain Types
     grain_types_data = [

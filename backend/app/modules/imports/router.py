@@ -5,6 +5,7 @@ from typing import List, Optional
 import csv
 import io
 
+from app.core.config import settings
 from app.db.session import get_db
 from app.db.models.imports import ImportBatch, ImportRow
 from app.db.models.user import User
@@ -44,7 +45,7 @@ class ImportBatchResponse(BaseModel):
 def get_import_batches(
     import_type: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_permission(PermissionEnum.IMPORTS_VIEW))
 ):
     query = db.query(ImportBatch)
     if import_type:
@@ -62,6 +63,13 @@ async def upload_csv_file(
         raise HTTPException(status_code=400, detail="Only CSV files (.csv) are supported for import")
 
     file_bytes = await file.read()
+    max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
+    if len(file_bytes) > max_bytes:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Uploaded file exceeds maximum allowed size of {settings.MAX_UPLOAD_SIZE_MB}MB"
+        )
+
     batch = parse_and_validate_csv(
         db=db,
         import_type=import_type,
@@ -75,7 +83,7 @@ async def upload_csv_file(
 def get_batch_preview(
     batch_id: str,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_permission(PermissionEnum.IMPORTS_VIEW))
 ):
     batch = db.query(ImportBatch).filter(ImportBatch.id == batch_id).first()
     if not batch:
@@ -94,7 +102,7 @@ def commit_batch_endpoint(
 def download_batch_errors(
     batch_id: str,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_permission(PermissionEnum.IMPORTS_VIEW))
 ):
     batch = db.query(ImportBatch).filter(ImportBatch.id == batch_id).first()
     if not batch:

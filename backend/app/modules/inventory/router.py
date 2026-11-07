@@ -11,7 +11,9 @@ from app.db.models.masters import GrainType, StorageLocation
 from app.db.models.user import User
 from app.core.auth import get_current_user, require_permission
 from app.core.rbac import PermissionEnum
-from app.modules.inventory.service import post_goods_receipt, issue_stock_to_production
+from app.modules.inventory.service import (
+    post_goods_receipt, issue_stock_to_production, post_stock_adjustment, reverse_stock_movement
+)
 
 router = APIRouter(prefix="/inventory", tags=["Inventory & Stock Ledger"])
 
@@ -79,12 +81,23 @@ class IssueStockRequest(BaseModel):
     lot_id: Optional[str] = None
     reason: Optional[str] = None
 
+class StockAdjustmentRequest(BaseModel):
+    grain_type_id: str
+    location_id: str
+    adjustment_type: str # GAIN or LOSS
+    quantity_kg: Decimal
+    reason: str
+    unit_cost: Optional[Decimal] = None
+
+class ReversalRequest(BaseModel):
+    reason: str
+
 @router.get("/balances", response_model=List[StockBalanceResponse])
 def get_stock_balances(
     grain_type_id: Optional[str] = None,
     location_id: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_permission(PermissionEnum.INVENTORY_VIEW))
 ):
     query = db.query(StockBalance)
     if grain_type_id:
@@ -120,7 +133,7 @@ def get_inventory_lots(
     limit: int = 100,
     offset: int = 0,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_permission(PermissionEnum.INVENTORY_VIEW))
 ):
     query = db.query(InventoryLot)
     if grain_type_id:
@@ -153,7 +166,7 @@ def get_stock_movements(
     limit: int = 100,
     offset: int = 0,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_permission(PermissionEnum.INVENTORY_VIEW))
 ):
     query = db.query(StockMovement)
     if movement_type:
@@ -218,21 +231,21 @@ def post_receipt_endpoint(
         reason=movement.reason
     )
 
-@router.post("/issue", response_model=StockMovementResponse)
-def issue_stock_endpoint(
-    payload: IssueStockRequest,
+@router.post("/adjustments", response_model=StockMovementResponse)
+def create_stock_adjustment(
+    payload: StockAdjustmentRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission(PermissionEnum.INVENTORY_RECORD_MOVEMENT))
+    current_user: User = Depends(require_permission(PermissionEnum.INVENTORY_ADJUST_STOCK))
 ):
-    movement = issue_stock_to_production(
+    movement = post_stock_adjustment(
         db=db,
         grain_type_id=payload.grain_type_id,
         location_id=payload.location_id,
+        adjustment_type=payload.adjustment_type,
         quantity_kg=payload.quantity_kg,
-        run_id=payload.run_id,
-        lot_id=payload.lot_id,
+        reason=payload.reason,
         user=current_user,
-        reason=payload.reason
+        unit_cost=payload.unit_cost
     )
     grain = db.query(GrainType).filter(GrainType.id == movement.grain_type_id).first()
     return StockMovementResponse(
@@ -252,5 +265,38 @@ def issue_stock_endpoint(
         posted_at=movement.posted_at,
         posted_by=movement.posted_by,
         reason=movement.reason
+    )
+
+@router.post("/movements/{movement_id}/reverse", response_model=StockMovementResponse)
+def reverse_movement_endpoint(
+    movement_id: str,
+    payload: ReversalRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(PermissionEnum.INVENTORY_RECORD_MOVEMENT))
+):
+    rev_movement = reverse_stock_movement(
+        db=db,
+        movement_id=movement_id,
+        reason=payload.reason,
+        user=current_user
+    )
+    grain = db.query(GrainType).filter(GrainType.id == rev_movement.grain_type_id).first()
+    return StockMovementResponse(
+        id=rev_movement.id,
+        movement_number=rev_movement.movement_number,
+        movement_type=rev_movement.movement_type,
+        grain_type_id=rev_movement.grain_type_id,
+        grain_type_name=grain.name if grain else None,
+        lot_id=rev_movement.lot_id,
+        from_location_id=rev_movement.from_location_id,
+        to_location_id=rev_movement.to_location_id,
+        quantity_kg=rev_movement.quantity_kg,
+        unit_cost=rev_movement.unit_cost,
+        total_cost=rev_movement.total_cost,
+        reference_type=rev_movement.reference_type,
+        reference_id=rev_movement.reference_id,
+        posted_at=rev_movement.posted_at,
+        posted_by=rev_movement.posted_by,
+        reason=rev_movement.reason
     )
 

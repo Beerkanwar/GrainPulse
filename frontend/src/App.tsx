@@ -21,18 +21,28 @@ import { AuditPage } from '@/pages/AuditPage';
 
 const queryClient = new QueryClient();
 
-const ProtectedLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { isAuthenticated } = useAuth();
+interface ProtectedRouteProps {
+  children: React.ReactNode;
+  allowedRoles?: string[];
+}
+
+const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, allowedRoles }) => {
+  const { isAuthenticated, hasAnyRole } = useAuth();
+  const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
 
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
   }
 
+  if (allowedRoles && !hasAnyRole(allowedRoles)) {
+    return <Navigate to="/" replace />;
+  }
+
   return (
     <div className="flex h-screen overflow-hidden bg-slate-50 font-sans">
-      <Sidebar />
+      <Sidebar mobileOpen={mobileMenuOpen} onCloseMobile={() => setMobileMenuOpen(false)} />
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <Header />
+        <Header onToggleMobileSidebar={() => setMobileMenuOpen(!mobileMenuOpen)} />
         <main className="flex-1 overflow-y-auto p-6 lg:p-8">
           <ErrorBoundary>{children}</ErrorBoundary>
         </main>
@@ -52,99 +62,99 @@ export const App: React.FC = () => {
             <Route
               path="/"
               element={
-                <ProtectedLayout>
+                <ProtectedRoute>
                   <DashboardPage />
-                </ProtectedLayout>
+                </ProtectedRoute>
               }
             />
 
             <Route
               path="/receipts"
               element={
-                <ProtectedLayout>
+                <ProtectedRoute allowedRoles={['Administrator', 'Plant Head', 'Procurement Manager', 'Stores Manager', 'QC Manager', 'Finance Manager', 'Auditor']}>
                   <ReceiptsPage />
-                </ProtectedLayout>
+                </ProtectedRoute>
               }
             />
 
             <Route
               path="/quality"
               element={
-                <ProtectedLayout>
+                <ProtectedRoute allowedRoles={['Administrator', 'Plant Head', 'QC Manager', 'Stores Manager', 'Procurement Manager', 'Finance Manager', 'Auditor']}>
                   <QualityPage />
-                </ProtectedLayout>
+                </ProtectedRoute>
               }
             />
 
             <Route
               path="/inventory"
               element={
-                <ProtectedLayout>
+                <ProtectedRoute allowedRoles={['Administrator', 'Plant Head', 'Stores Manager', 'Procurement Manager', 'Production Supervisor', 'Finance Manager', 'Auditor']}>
                   <InventoryPage />
-                </ProtectedLayout>
+                </ProtectedRoute>
               }
             />
 
             <Route
               path="/inventory/movements"
               element={
-                <ProtectedLayout>
+                <ProtectedRoute allowedRoles={['Administrator', 'Plant Head', 'Stores Manager', 'Procurement Manager', 'Finance Manager', 'Auditor']}>
                   <MovementsPage />
-                </ProtectedLayout>
+                </ProtectedRoute>
               }
             />
 
             <Route
               path="/production"
               element={
-                <ProtectedLayout>
+                <ProtectedRoute allowedRoles={['Administrator', 'Plant Head', 'Production Supervisor', 'Finance Manager', 'Auditor']}>
                   <ProductionPage />
-                </ProtectedLayout>
+                </ProtectedRoute>
               }
             />
 
             <Route
               path="/utilities"
               element={
-                <ProtectedLayout>
+                <ProtectedRoute allowedRoles={['Administrator', 'Plant Head', 'Utilities Operator', 'Finance Manager', 'Auditor']}>
                   <UtilitiesPage />
-                </ProtectedLayout>
+                </ProtectedRoute>
               }
             />
 
             <Route
               path="/costing"
               element={
-                <ProtectedLayout>
+                <ProtectedRoute allowedRoles={['Administrator', 'Plant Head', 'Finance Manager', 'Auditor']}>
                   <CostingPage />
-                </ProtectedLayout>
+                </ProtectedRoute>
               }
             />
 
             <Route
               path="/suppliers"
               element={
-                <ProtectedLayout>
+                <ProtectedRoute allowedRoles={['Administrator', 'Plant Head', 'Procurement Manager', 'Stores Manager', 'QC Manager', 'Finance Manager', 'Auditor']}>
                   <SuppliersPage />
-                </ProtectedLayout>
+                </ProtectedRoute>
               }
             />
 
             <Route
               path="/imports"
               element={
-                <ProtectedLayout>
+                <ProtectedRoute allowedRoles={['Administrator', 'Plant Head', 'Procurement Manager', 'Stores Manager', 'Finance Manager']}>
                   <ImportsPage />
-                </ProtectedLayout>
+                </ProtectedRoute>
               }
             />
 
             <Route
               path="/audit"
               element={
-                <ProtectedLayout>
+                <ProtectedRoute allowedRoles={['Administrator', 'Plant Head', 'Finance Manager', 'Auditor']}>
                   <AuditPage />
-                </ProtectedLayout>
+                </ProtectedRoute>
               }
             />
 

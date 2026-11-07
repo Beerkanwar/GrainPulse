@@ -33,6 +33,8 @@ async def lifespan(app: FastAPI):
         logger.info("Database schema initialized and seed data verified successfully.")
     except Exception as e:
         logger.error(f"Error initializing database: {e}")
+        if settings.APP_ENV in ("production", "prod"):
+            raise
     finally:
         db.close()
     yield
@@ -45,20 +47,12 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-# CORS configuration
-origins = [
-    "http://localhost:3000",
-    "http://127.0.0.1:3000",
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-    "*"
-]
-
+# CORS configuration: strict allowed origins with credentials (H-22)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=origins,
+    allow_origins=settings.CORS_ORIGINS,
     allow_credentials=True,
-    allow_methods=["*"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
     allow_headers=["*"],
 )
 
@@ -107,11 +101,27 @@ if frontend_dist:
 
     @app.get("/{full_path:path}", include_in_schema=False)
     async def serve_spa(full_path: str):
-        if full_path.startswith("api/") or full_path.startswith("health/") or full_path.startswith("docs") or full_path.startswith("openapi.json"):
-            return None
-        candidate = os.path.join(frontend_dist, full_path)
-        if os.path.exists(candidate) and os.path.isfile(candidate):
-            return FileResponse(candidate)
+        # Do not serve index.html for unmatched API, health, docs or static routes (H-23)
+        normalized = full_path.lstrip("/").lower()
+        if (
+            normalized.startswith("api/")
+            or normalized.startswith("health/")
+            or normalized in ("api", "health", "openapi.json")
+            or normalized.startswith("docs")
+            or normalized.startswith("redoc")
+        ):
+            from fastapi import HTTPException
+            raise HTTPException(status_code=404, detail="Endpoint not found")
+
+        candidate = os.path.abspath(os.path.join(frontend_dist, full_path))
+        # Prevent directory traversal attacks
+        try:
+            if os.path.commonpath([frontend_dist, candidate]) == frontend_dist:
+                if os.path.exists(candidate) and os.path.isfile(candidate):
+                    return FileResponse(candidate)
+        except ValueError:
+            pass
+
         return FileResponse(os.path.join(frontend_dist, "index.html"))
 
 

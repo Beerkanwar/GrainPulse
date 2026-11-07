@@ -365,3 +365,27 @@ def test_audit_history_recording(db: Session):
         assert ev.action in valid_actions
         assert ev.entity_type is not None
         assert ev.timestamp is not None
+
+def test_audit_event_immutability(db: Session):
+    # Verify AuditEvent rows cannot be modified or deleted
+    event = db.query(AuditEvent).first()
+    if event:
+        with pytest.raises(ValueError, match="strictly immutable"):
+            event.reason = "Tampered reason"
+            db.flush()
+        db.rollback()
+
+def test_gstin_format_validation():
+    from app.modules.masters.router import SupplierCreate
+    # Valid Indian GSTIN
+    valid_supplier = SupplierCreate(code="SUP-TEST", name="Test Agro", gstin="20AAACB1234F1Z5")
+    assert valid_supplier.gstin == "20AAACB1234F1Z5"
+
+    # Invalid GSTIN should raise validation error
+    with pytest.raises(ValueError, match="Invalid Indian GSTIN"):
+        SupplierCreate(code="SUP-TEST", name="Test Agro", gstin="INVALID_GSTIN_123")
+
+def test_auth_lockout_configuration():
+    from app.modules.auth.router import MAX_FAILED_ATTEMPTS, LOCKOUT_DURATION_SECONDS
+    assert MAX_FAILED_ATTEMPTS == 5
+    assert LOCKOUT_DURATION_SECONDS == 900

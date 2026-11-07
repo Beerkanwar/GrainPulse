@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Integer, DateTime, Text
+from sqlalchemy import Column, String, Integer, DateTime, Text, event
 from datetime import datetime, timezone
 from app.db.base import Base, TimestampMixin
 
@@ -20,6 +20,14 @@ class AuditEvent(Base, TimestampMixin):
     reason = Column(Text, nullable=True)
     ip_address = Column(String(50), nullable=True)
     timestamp = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False, index=True)
+
+@event.listens_for(AuditEvent, 'before_update')
+def audit_event_prevent_update(mapper, connection, target):
+    raise ValueError("AuditEvent records are append-only and strictly immutable.")
+
+@event.listens_for(AuditEvent, 'before_delete')
+def audit_event_prevent_delete(mapper, connection, target):
+    raise ValueError("AuditEvent records are append-only and cannot be deleted.")
 
 class Attachment(Base, TimestampMixin):
     __tablename__ = "attachments"

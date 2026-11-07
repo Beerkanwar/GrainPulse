@@ -4,6 +4,9 @@ from app.db.base import Base, TimestampMixin
 
 class InventoryLot(Base, TimestampMixin):
     __tablename__ = "inventory_lots"
+    __table_args__ = (
+        CheckConstraint('current_quantity_kg >= 0', name='check_lot_current_quantity_non_negative'),
+    )
 
     lot_code = Column(String(50), unique=True, nullable=False, index=True)
     plant_code = Column(String(50), default="BOKARO", nullable=False)

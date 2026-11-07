@@ -73,8 +73,18 @@ export const ProductionPage: React.FC = () => {
   const [grainQuantity, setGrainQuantity] = useState('32000');
   const [enzymeQuantity, setEnzymeQuantity] = useState('20');
   const [standardVolume, setStandardVolume] = useState('42000');
+  const [saleableVolume, setSaleableVolume] = useState('41900');
+  const [rejectedVolume, setRejectedVolume] = useState('100');
   const [abvPercent, setAbvPercent] = useState('99.6');
   const [ddgsQuantity, setDdgsQuantity] = useState('8500');
+
+  // Master selections
+  const [products, setProducts] = useState<any[]>([]);
+  const [grainTypes, setGrainTypes] = useState<any[]>([]);
+  const [availableLots, setAvailableLots] = useState<any[]>([]);
+  const [selectedProductId, setSelectedProductId] = useState('');
+  const [selectedGrainTypeId, setSelectedGrainTypeId] = useState('');
+  const [selectedLotId, setSelectedLotId] = useState('');
 
   const { hasAnyRole } = useAuth();
   const canCreate = hasAnyRole(['Administrator', 'Production Supervisor']);
@@ -92,6 +102,24 @@ export const ProductionPage: React.FC = () => {
     }
   };
 
+  const openCreateModal = async () => {
+    setIsCreateOpen(true);
+    try {
+      const [prods, grains, lots] = await Promise.all([
+        apiRequest<any[]>('/masters/products?active_only=true'),
+        apiRequest<any[]>('/masters/grain-types?active_only=true'),
+        apiRequest<any[]>('/inventory/lots?status=AVAILABLE').catch(() => []),
+      ]);
+      setProducts(prods);
+      setGrainTypes(grains);
+      setAvailableLots(lots);
+      if (prods.length > 0 && !selectedProductId) setSelectedProductId(prods[0].id);
+      if (grains.length > 0 && !selectedGrainTypeId) setSelectedGrainTypeId(grains[0].id);
+    } catch (err) {
+      console.error('Failed to load masters for production run:', err);
+    }
+  };
+
   useEffect(() => {
     loadRuns();
   }, []);
@@ -100,21 +128,26 @@ export const ProductionPage: React.FC = () => {
     e.preventDefault();
     try {
       setSubmitting(true);
-      const [products, grains, enzymes] = await Promise.all([
-        apiRequest<any[]>('/masters/products?active_only=true'),
-        apiRequest<any[]>('/masters/grain-types?active_only=true'),
-        apiRequest<any[]>('/masters/input-items'),
-      ]);
-
-      const prod = products[0];
-      const grain = grains[0];
-      const enz = enzymes.find((item) => item.category === 'ENZYME') || enzymes[0];
 
       const start = new Date(`${productionDate}T06:00:00Z`);
       const end = new Date(`${productionDate}T14:00:00Z`);
 
       const stdVol = Number(standardVolume);
-      const saleableVol = stdVol - 100;
+      const saleableVol = Number(saleableVolume);
+      const rejVol = Number(rejectedVolume);
+
+      const grainInput: any = {
+        input_type: 'GRAIN',
+        grain_type_id: selectedGrainTypeId,
+        quantity: Number(grainQuantity),
+        uom: 'KG',
+      };
+      if (selectedLotId && selectedLotId !== 'unallocated') {
+        grainInput.lot_id = selectedLotId;
+        grainInput.is_unallocated_lot = false;
+      } else {
+        grainInput.is_unallocated_lot = true;
+      }
 
       await apiRequest('/production-runs', {
         method: 'POST',
@@ -123,30 +156,23 @@ export const ProductionPage: React.FC = () => {
           shift_code: shiftCode,
           start_time: start.toISOString(),
           end_time: end.toISOString(),
-          product_id: prod.id,
+          product_id: selectedProductId,
           supervisor_name: supervisorName,
           downtime_hours: Number(downtimeHours),
           inputs: [
-            {
-              input_type: 'GRAIN',
-              grain_type_id: grain.id,
-              quantity: Number(grainQuantity),
-              uom: 'KG',
-              is_unallocated_lot: true,
-            },
+            grainInput,
             {
               input_type: 'ENZYME',
-              item_id: enz?.id,
               quantity: Number(enzymeQuantity),
               uom: 'KG',
             },
           ],
           outputs: [
             {
-              product_id: prod.id,
+              product_id: selectedProductId,
               standard_volume_l: stdVol,
               saleable_standard_volume_l: saleableVol,
-              rejected_standard_volume_l: 100,
+              rejected_standard_volume_l: rejVol,
               abv_percent: Number(abvPercent),
             },
           ],
@@ -203,7 +229,7 @@ export const ProductionPage: React.FC = () => {
 
         {canCreate && (
           <button
-            onClick={() => setIsCreateOpen(true)}
+            onClick={openCreateModal}
             className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold shadow-xs transition-colors"
           >
             <Plus className="w-4 h-4" />
@@ -374,6 +400,36 @@ export const ProductionPage: React.FC = () => {
             </div>
           </div>
 
+          {/* Product Selection */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-slate-600 mb-1">Output Product *</label>
+              <select
+                value={selectedProductId}
+                onChange={(e) => setSelectedProductId(e.target.value)}
+                required
+                className="w-full bg-white border border-slate-300 rounded-lg p-2 font-medium"
+              >
+                {products.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({p.code}) — {p.standard_abv_pct}% ABV
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-slate-600 mb-1">Downtime (Hours)</label>
+              <input
+                type="number"
+                step="0.1"
+                value={downtimeHours}
+                onChange={(e) => setDowntimeHours(e.target.value)}
+                className="w-full bg-white border border-slate-300 rounded-lg p-2 font-mono"
+              />
+            </div>
+          </div>
+
           {/* Feedstock & Direct Consumables */}
           <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
             <div className="flex items-center gap-2 font-semibold text-slate-800">
@@ -381,9 +437,41 @@ export const ProductionPage: React.FC = () => {
               <span>Direct Material Feedstock Consumption</span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className="block text-slate-600 mb-1">Broken Rice Consumption (kg) *</label>
+                <label className="block text-slate-600 mb-1">Grain Feedstock *</label>
+                <select
+                  value={selectedGrainTypeId}
+                  onChange={(e) => setSelectedGrainTypeId(e.target.value)}
+                  required
+                  className="w-full bg-white border border-slate-300 rounded-lg p-2"
+                >
+                  {grainTypes.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name} ({g.code})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-slate-600 mb-1">Grain Lot Source</label>
+                <select
+                  value={selectedLotId}
+                  onChange={(e) => setSelectedLotId(e.target.value)}
+                  className="w-full bg-white border border-slate-300 rounded-lg p-2 font-mono text-[11px]"
+                >
+                  <option value="">Unallocated (Auto-Derive MWA Cost)</option>
+                  {availableLots.map((lot) => (
+                    <option key={lot.id} value={lot.id}>
+                      {lot.lot_code} (Avail: {num(lot.available_quantity_kg).toFixed(0)} kg @ ₹{num(lot.unit_cost_per_kg).toFixed(2)})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-slate-600 mb-1">Grain Consumption (kg) *</label>
                 <input
                   type="number"
                   value={grainQuantity}
@@ -392,13 +480,24 @@ export const ProductionPage: React.FC = () => {
                   className="w-full bg-white border border-slate-300 rounded-lg p-2 font-mono"
                 />
               </div>
+            </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
               <div>
                 <label className="block text-slate-600 mb-1">Enzymes & Chemicals (kg)</label>
                 <input
                   type="number"
                   value={enzymeQuantity}
                   onChange={(e) => setEnzymeQuantity(e.target.value)}
+                  className="w-full bg-white border border-slate-300 rounded-lg p-2 font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-600 mb-1">DDGS Output (kg)</label>
+                <input
+                  type="number"
+                  value={ddgsQuantity}
+                  onChange={(e) => setDdgsQuantity(e.target.value)}
                   className="w-full bg-white border border-slate-300 rounded-lg p-2 font-mono"
                 />
               </div>
@@ -412,36 +511,59 @@ export const ProductionPage: React.FC = () => {
               <span>Distillation Output (Standard Volume at 20°C)</span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
               <div>
                 <label className="block text-slate-600 mb-1">Standard Volume (L) *</label>
                 <input
                   type="number"
                   value={standardVolume}
-                  onChange={(e) => setStandardVolume(e.target.value)}
+                  onChange={(e) => {
+                    const std = e.target.value;
+                    setStandardVolume(std);
+                    const val = Number(std);
+                    if (val > 100) {
+                      setSaleableVolume(String(val - Number(rejectedVolume || 100)));
+                    }
+                  }}
                   required
                   className="w-full bg-white border border-slate-300 rounded-lg p-2 font-mono"
                 />
               </div>
 
               <div>
-                <label className="block text-slate-600 mb-1">Alcohol by Volume (ABV % v/v) *</label>
+                <label className="block text-slate-600 mb-1">Saleable Volume (L) *</label>
+                <input
+                  type="number"
+                  value={saleableVolume}
+                  onChange={(e) => setSaleableVolume(e.target.value)}
+                  required
+                  className="w-full bg-white border border-slate-300 rounded-lg p-2 font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-600 mb-1">Rejected Volume (L)</label>
+                <input
+                  type="number"
+                  value={rejectedVolume}
+                  onChange={(e) => {
+                    const rej = e.target.value;
+                    setRejectedVolume(rej);
+                    const std = Number(standardVolume);
+                    if (std > 0) setSaleableVolume(String(Math.max(0, std - Number(rej))));
+                  }}
+                  className="w-full bg-white border border-slate-300 rounded-lg p-2 font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-600 mb-1">Alcohol by Volume (ABV %)*</label>
                 <input
                   type="number"
                   step="0.01"
                   value={abvPercent}
                   onChange={(e) => setAbvPercent(e.target.value)}
                   required
-                  className="w-full bg-white border border-slate-300 rounded-lg p-2 font-mono"
-                />
-              </div>
-
-              <div>
-                <label className="block text-slate-600 mb-1">DDGS By-Product Output (kg)</label>
-                <input
-                  type="number"
-                  value={ddgsQuantity}
-                  onChange={(e) => setDdgsQuantity(e.target.value)}
                   className="w-full bg-white border border-slate-300 rounded-lg p-2 font-mono"
                 />
               </div>

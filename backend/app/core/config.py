@@ -26,8 +26,19 @@ class Settings(BaseSettings):
     # Database Configuration: PostgreSQL default, fallback to SQLite if needed
     DATABASE_URL: str = Field(
         default="postgresql://grainpulse_user:grainpulse_secure_pass@localhost:5432/grainpulse_db",
-        env="DATABASE_URL"
+        validation_alias="DATABASE_URL"
     )
+
+    # CORS Allowed Origins
+    CORS_ORIGINS: list[str] = [
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ]
+
+    # Demo Data Seeding Flag
+    SEED_DEMO_DATA: bool = True
 
     # Redis & Celery
     REDIS_URL: str = "redis://localhost:6379/0"
@@ -51,6 +62,14 @@ class Settings(BaseSettings):
     DEFAULT_PLANT_NAME: str = "Bokaro Spirits & Allied Industries Plant"
 
 settings = Settings()
+
+# In production, enforce strong SECRET_KEY
+if settings.APP_ENV in ("production", "prod"):
+    if settings.SECRET_KEY == "grainpulse-dev-secret-key-change-in-production-bsaipl" or len(settings.SECRET_KEY) < 32:
+        raise ValueError(
+            "CRITICAL SECURITY CONFIGURATION: A secure, unique SECRET_KEY of at least 32 characters "
+            "must be configured in environment variables for production mode."
+        )
 
 # Ensure storage directories exist
 os.makedirs(settings.STORAGE_DIR, exist_ok=True)

@@ -126,8 +126,29 @@ export const ImportsPage: React.FC = () => {
     }
   };
 
-  const handleDownloadErrors = (batchId: string) => {
-    window.open(`/api/v1/imports/${batchId}/errors`, '_blank');
+  const handleDownloadErrors = async (batchId: string) => {
+    try {
+      const token = localStorage.getItem('grainpulse_token');
+      const response = await fetch(`/api/v1/imports/${batchId}/errors`, {
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        }
+      });
+      if (!response.ok) {
+        throw new Error(`Failed to download errors (HTTP ${response.status})`);
+      }
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `import_errors_${batchId}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+    } catch (err: any) {
+      alert(`Error download failed: ${err.message}`);
+    }
   };
 
   return (
@@ -175,29 +196,41 @@ export const ImportsPage: React.FC = () => {
         </div>
 
         <div className="pt-3">
-          <input
-            type="file"
-            accept=".csv"
-            ref={fileInputRef}
-            onChange={handleFileUpload}
-            className="hidden"
-            id="csvUploadInput"
-          />
+          {canImport ? (
+            <>
+              <input
+                type="file"
+                accept=".csv"
+                ref={fileInputRef}
+                onChange={handleFileUpload}
+                className="hidden"
+                id="csvUploadInput"
+              />
 
-          <label
-            htmlFor="csvUploadInput"
-            className="border-2 border-dashed border-slate-300 hover:border-emerald-500 hover:bg-emerald-50/20 rounded-2xl p-8 flex flex-col items-center justify-center cursor-pointer transition-all text-center block"
-          >
-            <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center text-slate-500 mb-3">
-              <UploadCloud className="w-6 h-6 text-emerald-600" />
+              <label
+                htmlFor="csvUploadInput"
+                className="border-2 border-dashed border-slate-300 hover:border-emerald-500 hover:bg-emerald-50/20 rounded-2xl p-8 flex flex-col items-center justify-center cursor-pointer transition-all text-center block"
+              >
+                <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center text-slate-500 mb-3">
+                  <UploadCloud className="w-6 h-6 text-emerald-600" />
+                </div>
+                <span className="text-sm font-semibold text-slate-800 block">
+                  {uploading ? 'Validating CSV File...' : `Upload CSV for ${selectedType.replace('_', ' ').toUpperCase()}`}
+                </span>
+                <span className="text-xs text-slate-400 mt-1 block">
+                  Click to browse or drag and drop UTF-8 CSV with standard header row
+                </span>
+              </label>
+            </>
+          ) : (
+            <div className="border border-slate-200 bg-slate-50 rounded-2xl p-6 text-center text-xs text-slate-500">
+              <AlertTriangle className="w-6 h-6 text-amber-500 mx-auto mb-2" />
+              <p className="font-semibold text-slate-700">Upload Permission Required</p>
+              <p className="mt-1 text-slate-500">
+                You do not have permission to upload or commit import batches. Please contact an Administrator, Procurement Manager, or Stores Manager.
+              </p>
             </div>
-            <span className="text-sm font-semibold text-slate-800 block">
-              {uploading ? 'Validating CSV File...' : `Upload CSV for ${selectedType.replace('_', ' ').toUpperCase()}`}
-            </span>
-            <span className="text-xs text-slate-400 mt-1 block">
-              Click to browse or drag and drop UTF-8 CSV with standard header row
-            </span>
-          </label>
+          )}
         </div>
       </div>
 

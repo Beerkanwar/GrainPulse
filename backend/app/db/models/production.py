@@ -76,7 +76,7 @@ class ProductionOutput(Base, TimestampMixin):
     saleable_klaa = Column(Numeric(18, 4), nullable=True) # saleable_kl * (abv / 100)
 
     sample_id = Column(String(36), ForeignKey("quality_samples.id"), nullable=True)
-    qc_status = Column(String(30), default="ACCEPTED", nullable=False)
+    qc_status = Column(String(30), default="PENDING", nullable=False)
 
     run = relationship("ProductionRun", back_populates="outputs")
     product = relationship("Product")

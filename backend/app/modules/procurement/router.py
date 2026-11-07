@@ -135,7 +135,7 @@ def get_receipts(
     limit: int = 100,
     offset: int = 0,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_permission(PermissionEnum.RECEIPTS_VIEW))
 ):
     query = db.query(GoodsReceipt)
 
@@ -165,7 +165,7 @@ def get_receipts(
 def get_receipt_by_id(
     receipt_id: str,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_permission(PermissionEnum.RECEIPTS_VIEW))
 ):
     receipt = db.query(GoodsReceipt).filter(GoodsReceipt.id == receipt_id).first()
     if not receipt:
@@ -181,6 +181,28 @@ def create_receipt(
     # Business Governance: Enforce period locking
     check_period_not_locked(db, payload.receipt_date or datetime.now(timezone.utc))
 
+    # Referential integrity & active status validation (H-08)
+    supplier = db.query(Supplier).filter(Supplier.id == payload.supplier_id).first()
+    if not supplier or not supplier.is_active:
+        raise HTTPException(status_code=400, detail="Supplier not found or is inactive")
+
+    grain = db.query(GrainType).filter(GrainType.id == payload.grain_type_id).first()
+    if not grain or not grain.active:
+        raise HTTPException(status_code=400, detail="Grain type not found or is inactive")
+
+    if payload.storage_location_id:
+        loc = db.query(StorageLocation).filter(
+            StorageLocation.id == payload.storage_location_id,
+            StorageLocation.active == True
+        ).first()
+        if not loc:
+            raise HTTPException(status_code=400, detail="Storage location not found or is inactive")
+
+    # Duplicate weighbridge ticket prevention at creation (H-08)
+    wb_clean = payload.weighbridge_ticket.strip().upper()
+    if db.query(GoodsReceipt).filter(GoodsReceipt.weighbridge_ticket == wb_clean).first():
+        raise HTTPException(status_code=400, detail=f"Weighbridge ticket '{wb_clean}' already exists in database (duplicate)")
+
     # Calculate net weight in backend
     net_weight = calculate_net_weight(payload.gross_weight_kg, payload.tare_weight_kg)
 
@@ -194,7 +216,8 @@ def create_receipt(
     )
 
     # Generate GRN sequence
-    year = datetime.now(timezone.utc).year
+    now_dt = payload.receipt_date or datetime.now(timezone.utc)
+    year = now_dt.year
     count = db.query(GoodsReceipt).count() + 1
     grn_number = f"GRN-{year}-{count:05d}"
 
@@ -207,17 +230,31 @@ def create_receipt(
         po_reference=payload.po_reference,
         vehicle_number=payload.vehicle_number.strip().upper(),
         transporter=payload.transporter,
-        weighbridge_ticket=payload.weighbridge_ticket.strip().upper(),
+        weighbridge_ticket=wb_clean,
         gross_weight_kg=payload.gross_weight_kg,
         tare_weight_kg=payload.tare_weight_kg,
         net_weight_kg=net_weight,
         accepted_weight_kg=Decimal("0.0000"),
         rejected_weight_kg=Decimal("0.0000"),
-        receipt_date=payload.receipt_date or datetime.now(timezone.utc),
+        receipt_date=now_dt,
         status="DRAFT",
         invoice_number=payload.invoice_number,
         invoice_date=payload.invoice_date,
         invoice_base_amount=payload.invoice_base_amount,
+        freight_amount=payload.freight_amount,
+        unloading_amount=payload.unloading_amount,
+        non_recoverable_tax_amount=payload.non_recoverable_tax_amount,
+        recoverable_gst_amount=payload.recoverable_gst_amount,
+        discount_amount=payload.discount_amount,
+        eligible_landed_amount=eligible_landed,
+        landed_cost_per_kg=Decimal("0.0000"),
+        source_type="MANUAL",
+        remarks=payload.remarks,
+        created_by=current_user.username,
+        updated_by=current_user.username
+    )
+    db.add(receipt)
+    db.flush()
         freight_amount=payload.freight_amount,
         unloading_amount=payload.unloading_amount,
         non_recoverable_tax_amount=payload.non_recoverable_tax_amount,
@@ -298,6 +335,38 @@ def submit_receipt_for_qc(
         before_state={"status": "DRAFT"},
         after_state={"status": "QC_PENDING"},
         reason="Submitted goods receipt for quality inspection"
+    )
+    db.commit()
+    db.refresh(receipt)
+    return _build_receipt_response(receipt)
+
+@router.post("/{receipt_id}/cancel", response_model=GoodsReceiptResponse)
+def cancel_receipt(
+    receipt_id: str,
+    reason: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(PermissionEnum.RECEIPTS_APPROVE))
+):
+    receipt = db.query(GoodsReceipt).filter(GoodsReceipt.id == receipt_id).first()
+    if not receipt:
+        raise HTTPException(status_code=404, detail="Goods receipt not found")
+    if receipt.status in ("POSTED", "CANCELLED"):
+        raise HTTPException(status_code=400, detail=f"Cannot cancel receipt in '{receipt.status}' status")
+
+    check_period_not_locked(db, receipt.receipt_date)
+    old_status = receipt.status
+    receipt.status = "CANCELLED"
+    receipt.updated_by = current_user.username
+
+    log_audit_event(
+        db=db,
+        action="CANCEL",
+        entity_type="GOODS_RECEIPT",
+        entity_id=receipt.id,
+        actor=current_user,
+        before_state={"status": old_status},
+        after_state={"status": "CANCELLED"},
+        reason=reason or "Cancelled goods receipt"
     )
     db.commit()
     db.refresh(receipt)

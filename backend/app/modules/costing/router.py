@@ -96,17 +96,17 @@ class PeriodReopenRequest(BaseModel):
 def get_run_cost_calculation(
     run_id: str,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_permission(PermissionEnum.COSTING_VIEW))
 ):
     calc = db.query(CostCalculation).filter(CostCalculation.production_run_id == run_id).first()
     if not calc:
-        # If run is approved, trigger calculate
         run = db.query(ProductionRun).filter(ProductionRun.id == run_id).first()
         if not run:
             raise HTTPException(status_code=404, detail="Production run not found")
-        calc = execute_production_costing(db, run.id, current_user)
-        db.commit()
-        db.refresh(calc)
+        raise HTTPException(
+            status_code=404,
+            detail="Cost calculation not found for this production run. Please calculate cost via POST /costing/recalculate/{run_id}"
+        )
 
     run = db.query(ProductionRun).filter(ProductionRun.id == run_id).first()
     return CostCalculationResponse(
@@ -144,7 +144,7 @@ def get_run_cost_calculation(
 def recalculate_cost(
     run_id: str,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_permission(PermissionEnum.COSTING_VIEW))
+    current_user: User = Depends(require_permission(PermissionEnum.COSTING_APPROVE_POLICY))
 ):
     run = db.query(ProductionRun).filter(ProductionRun.id == run_id).first()
     if not run:
@@ -191,7 +191,7 @@ def recalculate_cost(
 @router.get("/policies", response_model=List[CostPolicyResponse])
 def get_cost_policies(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_permission(PermissionEnum.COSTING_VIEW))
 ):
     return db.query(CostPolicyVersion).order_by(CostPolicyVersion.effective_from.desc()).all()
 
@@ -240,7 +240,7 @@ def create_cost_policy(
 @router.get("/period-locks", response_model=List[PeriodLockResponse])
 def get_period_locks(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_permission(PermissionEnum.COSTING_VIEW))
 ):
     return db.query(PeriodLock).order_by(PeriodLock.period_end.desc()).all()
 
@@ -250,6 +250,21 @@ def lock_period(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission(PermissionEnum.PERIOD_LOCK))
 ):
+    if payload.period_start > payload.period_end:
+        raise HTTPException(status_code=400, detail="period_start must be on or before period_end")
+
+    # Reject overlapping active locks (H-13)
+    overlap = db.query(PeriodLock).filter(
+        PeriodLock.status == "LOCKED",
+        PeriodLock.period_start <= payload.period_end,
+        PeriodLock.period_end >= payload.period_start
+    ).first()
+    if overlap:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Requested period [{payload.period_start} to {payload.period_end}] overlaps with active lock '{overlap.period_name}' [{overlap.period_start} to {overlap.period_end}]"
+        )
+
     now_utc = datetime.now(timezone.utc)
     lock = PeriodLock(
         plant_code="BOKARO",
@@ -287,6 +302,25 @@ def reopen_period(
     lock = db.query(PeriodLock).filter(PeriodLock.id == lock_id).first()
     if not lock:
         raise HTTPException(status_code=404, detail="Period lock not found")
+
+    if lock.status != "LOCKED":
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot reopen period in '{lock.status}' status. Only LOCKED periods can be reopened (H-13)."
+        )
+
+    # Dual control / maker-checker enforcement (H-13)
+    if lock.locked_by == current_user.username and not current_user.is_superuser:
+        raise HTTPException(
+            status_code=400,
+            detail="Maker-checker violation: A locked period cannot be reopened by the user who locked it"
+        )
+
+    if not payload.reopen_reason or len(payload.reopen_reason.strip()) < 5:
+        raise HTTPException(
+            status_code=400,
+            detail="A substantive business reason of at least 5 characters is mandatory for reopening"
+        )
 
     now_utc = datetime.now(timezone.utc)
     lock.status = "REOPENED"

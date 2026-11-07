@@ -1,7 +1,7 @@
 # GrainPulse
 
 [![Release](https://img.shields.io/badge/release-v1.0.0-emerald.svg)](https://github.com/Beerkanwar/GrainPulse/releases/tag/v1.0.0)
-[![Tests](https://img.shields.io/badge/tests-33%20passed-brightgreen.svg)]()
+[![Tests](https://img.shields.io/badge/tests-29%20passed-brightgreen.svg)]()
 [![License](https://img.shields.io/badge/license-Proprietary%20BSAIPL-blue.svg)]()
 
 **Distillery Procurement, Production & Profitability Intelligence Application**  
@@ -30,7 +30,7 @@
 | **Frontend** | React 18, TypeScript, Vite, Tailwind CSS, Recharts, Lucide Icons, React Router 6, TanStack Query | Responsive executive dashboards, interactive shift charts, one-click role switcher, instant CSV import wizard, modal drilldowns. |
 | **Backend** | Python 3.10+, FastAPI, SQLAlchemy 2.0, Pydantic v2, Alembic | Fully asynchronous REST API, high-precision `Decimal` financial engine, modular domain structure. |
 | **Database** | PostgreSQL 16 (Production / Docker) / SQLite (Zero-dependency local dev & unit tests) | Strict foreign keys, `NUMERIC(18, 4)` and `NUMERIC(18, 6)` high-precision columns, check constraints preventing negative inventory. |
-| **Asynchronous Engine** | Celery 5.7, Redis 7 | Background task processing, CSV parsing, export report generation. |
+| **Asynchronous Engine** | Celery 5.7, Redis 7 (Configured for background processing in Docker; local development runs synchronous handlers) | Background task processing, CSV parsing, export report generation. |
 | **Containerization** | Docker, Docker Compose, Multi-stage builds, Nginx alpine | Production-ready orchestrated containers for backend, frontend, database, and cache. |
 
 ---
@@ -127,11 +127,11 @@ cd frontend
 # Install npm dependencies
 npm install
 
-# Start Vite development server (Port 5173)
+# Start Vite development server (Port 3000)
 npm run dev
 ```
 Open your browser and navigate to:  
-👉 `http://localhost:5173`
+👉 `http://localhost:3000`
 
 ---
 

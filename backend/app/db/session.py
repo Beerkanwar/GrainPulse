@@ -36,6 +36,9 @@ try:
     with engine.connect() as conn:
         pass
 except Exception as e:
+    if settings.APP_ENV in ("production", "prod"):
+        logger.critical(f"FATAL: Database connection to '{database_url}' failed in production: {e}")
+        raise RuntimeError(f"Database connection failed in production environment: {e}") from e
     logger.warning(f"Could not connect to configured DATABASE_URL ({database_url}). Falling back to local SQLite database: {e}")
     database_url = f"sqlite:///{sqlite_default_path}"
     connect_args = {"check_same_thread": False}

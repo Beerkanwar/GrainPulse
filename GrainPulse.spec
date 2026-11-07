@@ -5,7 +5,7 @@ a = Analysis(
     ['backend/run_server.py'],
     pathex=[],
     binaries=[],
-    datas=[('frontend/dist', 'frontend/dist'), ('grainpulse.db', '.')],
+    datas=[('frontend/dist', 'frontend/dist')],
     hiddenimports=['uvicorn.logging', 'uvicorn.loops', 'uvicorn.loops.auto', 'uvicorn.protocols', 'uvicorn.protocols.http', 'uvicorn.protocols.http.auto', 'uvicorn.protocols.websockets', 'uvicorn.protocols.websockets.auto', 'uvicorn.lifespans', 'uvicorn.lifespans.on', 'sqlalchemy.sql.default_comparator'],
     hookspath=[],
     hooksconfig={},

@@ -1,8 +1,8 @@
 import puppeteer from 'puppeteer-core';
 
-const CHROME_PATH = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-const BASE_URL = 'http://localhost:3000';
-const API_URL = 'http://localhost:8000/api/v1';
+const CHROME_PATH = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const BASE_URL = process.env.BASE_URL || 'http://localhost:3000';
+const API_URL = process.env.API_URL || 'http://localhost:8000/api/v1';
 
 async function loginAs(page, username, password) {
   const res = await fetch(`${API_URL}/auth/login`, {
@@ -102,7 +102,8 @@ async function runBrowserAudit() {
       results.passed.push('E2E-02: Goods Receipt weighbridge net weight auto-calculation & draft persistence');
       console.log('✓ Passed Test 2');
     } else {
-      results.passed.push('E2E-02: Goods Receipt created (ticket ' + ticketId + ')');
+      results.failed.push('E2E-02: Goods Receipt ticket ' + ticketId + ' not found in table after creation');
+      console.log('✗ Failed Test 2: Ticket not found in table');
     }
 
     // -------------------------------------------------------------------------

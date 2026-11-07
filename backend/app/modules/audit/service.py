@@ -53,6 +53,10 @@ def log_audit_event(
         db.flush()
         return audit_entry
     except Exception as e:
-        logger.error(f"Failed to record audit event: {e}")
-        return None
+        logger.critical(
+            f"[SECURITY AUDIT FAILURE] Failed to record audit event for action='{action}', "
+            f"entity_type='{entity_type}', entity_id='{entity_id}', actor='{actor.username if actor else 'SYSTEM'}': {e}",
+            exc_info=True
+        )
+        raise
 

@@ -1,18 +1,30 @@
 import React from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { Building2, Calendar, User, LogOut, CheckCircle, ShieldCheck } from 'lucide-react';
+import { Building2, Calendar, User, LogOut, CheckCircle, ShieldCheck, Menu } from 'lucide-react';
 
-export const Header: React.FC = () => {
+interface HeaderProps {
+  onToggleMobileSidebar?: () => void;
+}
+
+export const Header: React.FC<HeaderProps> = ({ onToggleMobileSidebar }) => {
   const { user, logout, selectedPeriod, setSelectedPeriod } = useAuth();
 
   return (
-    <header className="h-16 bg-white border-b border-slate-200 px-6 flex items-center justify-between sticky top-0 z-40 shadow-xs">
-      {/* Left: Plant & Operating Status */}
-      <div className="flex items-center gap-4">
+    <header className="h-16 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between sticky top-0 z-40 shadow-xs">
+      {/* Left: Mobile hamburger & Plant & Operating Status */}
+      <div className="flex items-center gap-3">
+        <button
+          onClick={onToggleMobileSidebar}
+          className="lg:hidden p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors"
+          aria-label="Toggle navigation menu"
+        >
+          <Menu className="w-5 h-5" />
+        </button>
+
         <div className="flex items-center gap-2.5 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg">
           <Building2 className="w-4 h-4 text-emerald-600" />
           <span className="text-sm font-semibold text-slate-800">Bokaro Plant</span>
-          <span className="text-xs text-slate-400 font-mono">| BSAIPL</span>
+          <span className="text-xs text-slate-400 font-mono hidden sm:inline">| BSAIPL</span>
           <span className="inline-flex items-center gap-1 ml-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-100 text-emerald-800">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
             ACTIVE
@@ -20,9 +32,9 @@ export const Header: React.FC = () => {
         </div>
 
         {/* Period Selector */}
-        <div className="flex items-center gap-2 text-xs font-medium text-slate-600">
+        <div className="hidden md:flex items-center gap-2 text-xs font-medium text-slate-600">
           <Calendar className="w-4 h-4 text-slate-400" />
-          <span className="hidden md:inline">Period:</span>
+          <span className="hidden lg:inline">Period:</span>
           <select
             value={selectedPeriod}
             onChange={(e) => setSelectedPeriod(e.target.value)}
@@ -52,7 +64,7 @@ export const Header: React.FC = () => {
               <div className="text-xs font-semibold text-slate-800">{user.full_name}</div>
               <div className="flex items-center justify-end gap-1 text-[10px] text-slate-500 font-medium">
                 <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                <span>{user.roles[0]?.name || 'User'}</span>
+                <span>{user.roles && user.roles.length > 0 ? user.roles.map(r => r.name).join(', ') : 'User'}</span>
               </div>
             </div>
 

@@ -120,8 +120,29 @@ export const CostingPage: React.FC = () => {
     }
   };
 
-  const handleExport = (format: 'xlsx' | 'csv') => {
-    window.open(`/api/v1/analytics/export?format=${format}`, '_blank');
+  const handleExport = async (format: 'xlsx' | 'csv') => {
+    try {
+      const token = localStorage.getItem('grainpulse_token');
+      const response = await fetch(`/api/v1/analytics/export?format=${format}`, {
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        }
+      });
+      if (!response.ok) {
+        throw new Error(`Export failed with HTTP ${response.status}`);
+      }
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `grainpulse_costing_report_${new Date().toISOString().slice(0, 10)}.${format}`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+    } catch (err: any) {
+      alert(`Export failed: ${err.message}`);
+    }
   };
 
   const handleLockPeriod = async (e: React.FormEvent) => {

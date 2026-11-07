@@ -17,8 +17,8 @@ const DEMO_USERS = [
 ];
 
 export const LoginPage: React.FC = () => {
-  const [username, setUsername] = useState('admin');
-  const [password, setPassword] = useState('admin123');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -47,15 +47,11 @@ export const LoginPage: React.FC = () => {
 
   const selectDemoUser = (uName: string) => {
     setUsername(uName);
-    if (uName === 'admin') setPassword('admin123');
-    else if (uName === 'planthead') setPassword('planthead123');
-    else if (uName === 'finance') setPassword('finance123');
-    else if (uName === 'procurement') setPassword('procure123');
-    else if (uName === 'stores') setPassword('stores123');
-    else if (uName === 'qc') setPassword('qc123');
-    else if (uName === 'production') setPassword('prod123');
-    else if (uName === 'utilities') setPassword('util123');
-    else if (uName === 'auditor') setPassword('audit123');
+    setPassword('');
+    const pwdInput = document.getElementById('password-input');
+    if (pwdInput) {
+      pwdInput.focus();
+    }
   };
 
   return (
@@ -109,6 +105,7 @@ export const LoginPage: React.FC = () => {
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
                 <input
+                  id="password-input"
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}

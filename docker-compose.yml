@@ -8,9 +8,9 @@ services:
     environment:
       POSTGRES_DB: grainpulse_db
       POSTGRES_USER: grainpulse_user
-      POSTGRES_PASSWORD: grainpulse_secure_pass
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-grainpulse_secure_pass}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -24,7 +24,7 @@ services:
     container_name: grainpulse-redis
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -46,13 +46,15 @@ services:
         condition: service_healthy
     environment:
       APP_ENV: production
-      DATABASE_URL: postgresql://grainpulse_user:grainpulse_secure_pass@postgres:5432/grainpulse_db
+      DATABASE_URL: postgresql://grainpulse_user:${POSTGRES_PASSWORD:-grainpulse_secure_pass}@postgres:5432/grainpulse_db
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY environment variable is required}
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-false}
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: redis://redis:6379/0
       CELERY_RESULT_BACKEND: redis://redis:6379/0
       STORAGE_DIR: /app/storage/uploads
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - uploads_data:/app/storage/uploads
 
@@ -65,7 +67,7 @@ services:
     depends_on:
       - backend
     ports:
-      - "3000:80"
+      - "127.0.0.1:3000:80"
 
 volumes:
   postgres_data:

@@ -80,7 +80,7 @@ class UtilityTariffResponse(BaseModel):
 def get_utility_meters(
     utility_type: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_permission(PermissionEnum.UTILITIES_VIEW))
 ):
     query = db.query(UtilityMeter).filter(UtilityMeter.is_active == True)
     if utility_type:
@@ -90,7 +90,7 @@ def get_utility_meters(
 @router.get("/tariffs", response_model=List[UtilityTariffResponse])
 def get_utility_tariffs(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_permission(PermissionEnum.UTILITIES_VIEW))
 ):
     return db.query(UtilityTariff).filter(UtilityTariff.is_active == True).order_by(UtilityTariff.utility_type).all()
 
@@ -103,7 +103,7 @@ def get_utility_readings(
     limit: int = 100,
     offset: int = 0,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_permission(PermissionEnum.UTILITIES_VIEW))
 ):
     query = db.query(UtilityReading)
     if meter_id:
@@ -146,12 +146,29 @@ def create_utility_reading(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_permission(PermissionEnum.UTILITIES_CREATE))
 ):
+    from app.db.models.production import ProductionRun
+
     meter = db.query(UtilityMeter).filter(UtilityMeter.id == payload.meter_id).first()
     if not meter:
         raise HTTPException(status_code=404, detail="Utility meter not found")
 
     # Business Governance: Enforce period locking
     check_period_not_locked(db, payload.reading_date)
+
+    # Referential check for production run if specified
+    if payload.production_run_id:
+        p_run = db.query(ProductionRun).filter(ProductionRun.id == payload.production_run_id).first()
+        if not p_run:
+            raise HTTPException(status_code=400, detail="Linked production_run_id does not exist")
+
+    # Prevent duplicate reading for same meter and date (H-06)
+    dup = db.query(UtilityReading).filter(
+        UtilityReading.meter_id == meter.id,
+        UtilityReading.reading_date == payload.reading_date,
+        UtilityReading.production_run_id == payload.production_run_id
+    ).first()
+    if dup:
+        raise HTTPException(status_code=400, detail=f"Reading for meter '{meter.meter_code}' on date '{payload.reading_date}' already exists (duplicate)")
 
     quantity = calculate_utility_quantity(
         start_reading=payload.start_reading,
@@ -185,8 +202,8 @@ def create_utility_reading(
         total_cost=total_cost,
         allocation_method=payload.allocation_method,
         source_type=payload.source_type,
-        status="APPROVED",
-        approved_by=current_user.username,
+        status="DRAFT",
+        approved_by=None,
         remarks=payload.remarks,
         created_by=current_user.username,
         updated_by=current_user.username
@@ -200,8 +217,8 @@ def create_utility_reading(
         entity_type="UTILITY_READING",
         entity_id=reading.id,
         actor=current_user,
-        after_state={"meter": meter.meter_code, "quantity": str(quantity), "cost": str(total_cost)},
-        reason="Created utility consumption reading"
+        after_state={"meter": meter.meter_code, "quantity": str(quantity), "cost": str(total_cost), "status": "DRAFT"},
+        reason="Created draft utility consumption reading"
     )
 
     db.commit()
@@ -214,6 +231,66 @@ def create_utility_reading(
         meter_code=meter.meter_code,
         meter_name=meter.meter_name,
         utility_type=meter.utility_type,
+        production_run_id=reading.production_run_id,
+        reading_date=reading.reading_date,
+        start_reading=reading.start_reading,
+        end_reading=reading.end_reading,
+        quantity=reading.quantity,
+        uom=reading.uom,
+        tariff_rate=reading.tariff_rate,
+        total_cost=reading.total_cost,
+        allocation_method=reading.allocation_method,
+        source_type=reading.source_type,
+        status=reading.status
+    )
+
+@router.post("/readings/{reading_id}/approve", response_model=UtilityReadingResponse)
+def approve_utility_reading(
+    reading_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_permission(PermissionEnum.UTILITIES_APPROVE))
+):
+    reading = db.query(UtilityReading).filter(UtilityReading.id == reading_id).first()
+    if not reading:
+        raise HTTPException(status_code=404, detail="Utility reading not found")
+    if reading.status == "APPROVED":
+        raise HTTPException(status_code=400, detail="Utility reading is already approved")
+
+    # Maker-checker control (H-06)
+    if reading.created_by == current_user.username and not current_user.is_superuser:
+        raise HTTPException(
+            status_code=400,
+            detail="Maker-checker violation: Utility reading cannot be approved by the user who recorded it"
+        )
+
+    check_period_not_locked(db, reading.reading_date)
+
+    reading.status = "APPROVED"
+    reading.approved_by = current_user.username
+    reading.updated_by = current_user.username
+
+    log_audit_event(
+        db=db,
+        action="APPROVE",
+        entity_type="UTILITY_READING",
+        entity_id=reading.id,
+        actor=current_user,
+        before_state={"status": "DRAFT"},
+        after_state={"status": "APPROVED", "approved_by": current_user.username},
+        reason="Approved utility reading"
+    )
+
+    db.commit()
+    db.refresh(reading)
+
+    meter = reading.meter
+    return UtilityReadingResponse(
+        id=reading.id,
+        plant_code=reading.plant_code,
+        meter_id=reading.meter_id,
+        meter_code=meter.meter_code if meter else None,
+        meter_name=meter.meter_name if meter else None,
+        utility_type=meter.utility_type if meter else None,
         production_run_id=reading.production_run_id,
         reading_date=reading.reading_date,
         start_reading=reading.start_reading,

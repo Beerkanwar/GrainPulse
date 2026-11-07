@@ -2,14 +2,16 @@ import puppeteer from 'puppeteer-core';
 import fs from 'fs';
 import path from 'path';
 
-const SCREENSHOT_DIR = 'C:/Users/beer1/.gemini/antigravity/brain/edcf50fb-34b6-497e-87c7-d27e32bd7fee/screenshots';
+const SCREENSHOT_DIR = process.env.SCREENSHOT_DIR || 'C:/Users/beer1/.gemini/antigravity/brain/edcf50fb-34b6-497e-87c7-d27e32bd7fee/screenshots';
 fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
 
-const CHROME_PATH = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const CHROME_PATH = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const BASE_URL = process.env.BASE_URL || 'http://localhost:3000';
+const API_URL = process.env.API_URL || 'http://localhost:8000/api/v1';
 
 async function run() {
   // First get a real token from API
-  const loginRes = await fetch('http://localhost:8000/api/v1/auth/login', {
+  const loginRes = await fetch(`${API_URL}/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ username: 'admin', password: 'admin123' })

@@ -26,12 +26,21 @@ def execute_production_costing(
         raise ValueError(f"Production run {production_run_id} not found")
 
     now_utc = datetime.now(timezone.utc)
+    prod_dt = datetime.combine(run.production_date, datetime.max.time(), tzinfo=timezone.utc)
 
-    # 1. Fetch active Cost Policy
+    # 1. Fetch active Cost Policy matching run date and plant (H-09)
     policy = db.query(CostPolicyVersion).filter(
+        CostPolicyVersion.plant_code == run.plant_code,
         CostPolicyVersion.is_active == True,
-        CostPolicyVersion.effective_from <= now_utc
+        CostPolicyVersion.effective_from <= prod_dt
     ).order_by(CostPolicyVersion.effective_from.desc()).first()
+
+    if not policy:
+        # Fallback to general active policy
+        policy = db.query(CostPolicyVersion).filter(
+            CostPolicyVersion.is_active == True,
+            CostPolicyVersion.effective_from <= prod_dt
+        ).order_by(CostPolicyVersion.effective_from.desc()).first()
 
     # 2. Material Costs Breakdown
     grain_cost = Decimal("0.00")
@@ -81,6 +90,10 @@ def execute_production_costing(
         elif u_type in ["ELECTRICITY_GRID", "ELECTRICITY_CAPTIVE"]:
             electricity_cost += cost
             total_power_kwh += qty * Decimal("1000") if r.uom.upper() == "MWH" else qty
+        elif u_type == "ELECTRICITY_EXPORT":
+            # Grid export is revenue credit offset against variable energy cost (H-10)
+            electricity_cost -= cost
+            total_power_kwh -= qty * Decimal("1000") if r.uom.upper() == "MWH" else qty
         elif u_type == "WATER":
             water_cost += cost
             total_water_m3 += qty
@@ -89,8 +102,14 @@ def execute_production_costing(
 
     utility_cost = steam_cost + electricity_cost + water_cost + boiler_fuel_cost
 
+    # DDGS Byproduct Credit handling according to policy mode (H-09)
+    ddgs_credit = Decimal("0.00")
+    if policy and policy.byproduct_credit_mode == "NET_OFF_COST" and run.ddgs_records:
+        for ddgs in run.ddgs_records:
+            ddgs_credit += (Decimal(str(ddgs.saleable_stock_kg or ddgs.quantity_kg or 0)) * Decimal("22.00")).quantize(Decimal("0.01"))
+
     # 4. Total Variable Manufacturing Cost
-    variable_mfg_cost = direct_material_cost + utility_cost
+    variable_mfg_cost = direct_material_cost + utility_cost - ddgs_credit
 
     # 5. Output Basis (Standard Volume & Absolute Alcohol)
     saleable_kl = Decimal("0.0000")
@@ -191,7 +210,10 @@ def execute_production_costing(
     calc.missing_inputs_reason = "; ".join(missing_reasons) if missing_reasons else None
     calc.calculated_at = now_utc
 
-    run.status = "COSTED" if completeness == "COMPLETE" else run.status
+    if completeness == "COMPLETE":
+        run.status = "COSTED"
+    elif completeness == "PROVISIONAL":
+        run.status = "COSTED_PROVISIONAL"
 
     log_audit_event(
         db=db,

@@ -24,7 +24,7 @@ def main():
     print("=" * 70)
     print("  * Web Application:   http://localhost:8000")
     print("  * REST API & Docs:   http://localhost:8000/docs")
-    print("  * Embedded Database: grainpulse.db (60 Days Operational Data)")
+    print("  * Embedded Database: Initialized on local storage")
     print("=" * 70)
     print("  Launching default web browser...")
 

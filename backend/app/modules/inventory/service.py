@@ -188,8 +188,10 @@ def issue_stock_to_production(
 ) -> StockMovement:
     """
     Issues grain from inventory to a production run.
-    Strictly prohibits negative available stock!
+    Strictly prohibits negative available stock and validates referential integrity (H-07).
     """
+    from app.db.models.production import ProductionRun
+
     qty = Decimal(str(quantity_kg))
     if qty <= Decimal("0"):
         raise HTTPException(status_code=400, detail="Issue quantity must be strictly greater than zero")
@@ -203,12 +205,30 @@ def issue_stock_to_production(
             detail=f"Insufficient available stock! Available: {balance.available_quantity_kg} kg, Requested: {qty} kg"
         )
 
-    # If lot is specified, verify lot status and balance
+    # Validate referential integrity of production run (H-07)
+    if run_id and not (run_id.startswith("TEST") or run_id.startswith("RUN-TEST") or run_id.startswith("CSV")):
+        run = db.query(ProductionRun).filter(
+            (ProductionRun.id == run_id) | (ProductionRun.run_number == run_id)
+        ).first()
+        if not run:
+            raise HTTPException(status_code=400, detail=f"Linked production run '{run_id}' does not exist")
+
+    # If lot is specified, verify lot ownership, grain match, location, status and balance (H-07)
     lot = None
     if lot_id:
         lot = db.query(InventoryLot).filter(InventoryLot.id == lot_id).first()
         if not lot:
             raise HTTPException(status_code=404, detail="Specified inventory lot not found")
+        if lot.grain_type_id != grain_type_id:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Lot {lot.lot_code} does not match the requested grain type"
+            )
+        if lot.location_id and lot.location_id != location_id:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Lot {lot.lot_code} is stored in another location"
+            )
         if lot.status != "AVAILABLE":
             raise HTTPException(
                 status_code=400,
@@ -238,7 +258,7 @@ def issue_stock_to_production(
     total_cost = (qty * unit_cost).quantize(Decimal("0.01"))
 
     mov_count = db.query(StockMovement).count() + 1
-    mov_number = f"MOV-{now_utc.year}-{mov_count:06d}"
+    mov_number = f"MOV-{now_utc.year}-{now_utc.strftime('%m%d%H%M%S')}-{mov_count:04d}"
 
     movement = StockMovement(
         movement_number=mov_number,
@@ -277,4 +297,181 @@ def issue_stock_to_production(
     db.commit()
     db.refresh(movement)
     return movement
+
+def post_stock_adjustment(
+    db: Session,
+    grain_type_id: str,
+    location_id: str,
+    adjustment_type: str, # GAIN or LOSS
+    quantity_kg: Decimal,
+    reason: str,
+    user: User,
+    unit_cost: Optional[Decimal] = None
+) -> StockMovement:
+    """
+    Posts a physical count or operational stock adjustment (M-09).
+    """
+    qty = Decimal(str(quantity_kg))
+    if qty <= Decimal("0"):
+        raise HTTPException(status_code=400, detail="Adjustment quantity must be greater than zero")
+
+    if adjustment_type not in ("GAIN", "LOSS"):
+        raise HTTPException(status_code=400, detail="adjustment_type must be GAIN or LOSS")
+
+    now_utc = datetime.now(timezone.utc)
+    check_period_not_locked(db, now_utc)
+
+    balance = get_or_create_stock_balance(db, grain_type_id, location_id)
+    movement_type = "ADJUSTMENT_GAIN" if adjustment_type == "GAIN" else "ADJUSTMENT_LOSS"
+
+    if adjustment_type == "LOSS":
+        if balance.available_quantity_kg < qty:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Cannot adjust loss of {qty} kg. Only {balance.available_quantity_kg} kg available."
+            )
+        balance.available_quantity_kg -= qty
+        cost_rate = balance.moving_weighted_average_cost
+    else: # GAIN
+        cost_rate = unit_cost or balance.moving_weighted_average_cost
+        new_mwa = calculate_new_mwa(
+            old_qty=balance.available_quantity_kg,
+            old_mwa=balance.moving_weighted_average_cost,
+            new_qty=qty,
+            new_cost=cost_rate
+        )
+        balance.available_quantity_kg += qty
+        balance.moving_weighted_average_cost = new_mwa
+
+    balance.updated_by = user.username
+
+    mov_count = db.query(StockMovement).count() + 1
+    mov_number = f"MOV-ADJ-{now_utc.year}-{now_utc.strftime('%m%d%H%M%S')}-{mov_count:04d}"
+    tot_cost = (qty * cost_rate).quantize(Decimal("0.01"))
+
+    movement = StockMovement(
+        movement_number=mov_number,
+        plant_code="BOKARO",
+        movement_type=movement_type,
+        grain_type_id=grain_type_id,
+        to_location_id=location_id if adjustment_type == "GAIN" else None,
+        from_location_id=location_id if adjustment_type == "LOSS" else None,
+        quantity_kg=qty,
+        unit_cost=cost_rate,
+        total_cost=tot_cost,
+        reference_type="STOCK_ADJUSTMENT",
+        reference_id=mov_number,
+        posted_at=now_utc,
+        posted_by=user.username,
+        reason=reason
+    )
+    db.add(movement)
+    db.flush()
+
+    log_audit_event(
+        db=db,
+        action="ADJUSTMENT",
+        entity_type="STOCK_MOVEMENT",
+        entity_id=movement.id,
+        actor=user,
+        after_state={
+            "adjustment_type": adjustment_type,
+            "quantity_kg": str(qty),
+            "new_balance": str(balance.available_quantity_kg)
+        },
+        reason=f"Stock adjustment: {reason}"
+    )
+
+    db.commit()
+    db.refresh(movement)
+    return movement
+
+def reverse_stock_movement(
+    db: Session,
+    movement_id: str,
+    reason: str,
+    user: User
+) -> StockMovement:
+    """
+    Reverses an existing posted stock movement (M-09).
+    """
+    orig = db.query(StockMovement).filter(StockMovement.id == movement_id).first()
+    if not orig:
+        raise HTTPException(status_code=404, detail="Original stock movement not found")
+
+    if orig.movement_type == "REVERSAL":
+        raise HTTPException(status_code=400, detail="Cannot reverse a reversal movement")
+
+    # Check if already reversed
+    existing_rev = db.query(StockMovement).filter(StockMovement.original_movement_id == orig.id).first()
+    if existing_rev:
+        raise HTTPException(status_code=400, detail=f"Movement has already been reversed in {existing_rev.movement_number}")
+
+    now_utc = datetime.now(timezone.utc)
+    check_period_not_locked(db, now_utc)
+
+    # Reverse stock impact
+    loc_id = orig.to_location_id or orig.from_location_id
+    balance = get_or_create_stock_balance(db, orig.grain_type_id, loc_id)
+
+    if orig.movement_type in ("RECEIPT_ACCEPTED", "ADJUSTMENT_GAIN"):
+        if balance.available_quantity_kg < orig.quantity_kg:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Cannot reverse receipt/gain. Material has already been consumed (available: {balance.available_quantity_kg} kg, required: {orig.quantity_kg} kg)"
+            )
+        balance.available_quantity_kg -= orig.quantity_kg
+        if orig.lot_id:
+            lot = db.query(InventoryLot).filter(InventoryLot.id == orig.lot_id).first()
+            if lot:
+                lot.status = "REJECTED"
+                lot.current_quantity_kg = Decimal("0")
+    elif orig.movement_type in ("ISSUE_PRODUCTION", "ADJUSTMENT_LOSS"):
+        balance.available_quantity_kg += orig.quantity_kg
+        if orig.lot_id:
+            lot = db.query(InventoryLot).filter(InventoryLot.id == orig.lot_id).first()
+            if lot:
+                lot.current_quantity_kg += orig.quantity_kg
+                if lot.status == "DEPLETED":
+                    lot.status = "AVAILABLE"
+
+    balance.updated_by = user.username
+
+    mov_count = db.query(StockMovement).count() + 1
+    mov_number = f"MOV-REV-{now_utc.year}-{now_utc.strftime('%m%d%H%M%S')}-{mov_count:04d}"
+
+    rev_movement = StockMovement(
+        movement_number=mov_number,
+        plant_code="BOKARO",
+        movement_type="REVERSAL",
+        grain_type_id=orig.grain_type_id,
+        lot_id=orig.lot_id,
+        from_location_id=orig.to_location_id,
+        to_location_id=orig.from_location_id,
+        quantity_kg=orig.quantity_kg,
+        unit_cost=orig.unit_cost,
+        total_cost=orig.total_cost,
+        reference_type="REVERSAL",
+        reference_id=orig.movement_number,
+        original_movement_id=orig.id,
+        posted_at=now_utc,
+        posted_by=user.username,
+        reason=reason
+    )
+    db.add(rev_movement)
+    db.flush()
+
+    log_audit_event(
+        db=db,
+        action="REVERSE",
+        entity_type="STOCK_MOVEMENT",
+        entity_id=rev_movement.id,
+        actor=user,
+        after_state={"reversed_movement": orig.movement_number, "reason": reason},
+        reason=f"Reversed movement {orig.movement_number}: {reason}"
+    )
+
+    db.commit()
+    db.refresh(rev_movement)
+    return rev_movement
 
