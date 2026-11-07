@@ -5,6 +5,7 @@ import { MetricCard } from '@/components/common/MetricCard';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { Modal } from '@/components/common/Modal';
 import { useAuth } from '@/context/AuthContext';
+import { num, formatNumber, formatCurrency, formatDate } from '@/utils/formatters';
 import {
   Calculator,
   Download,
@@ -81,14 +82,14 @@ export const CostingPage: React.FC = () => {
   const loadInitialData = async () => {
     try {
       setLoading(true);
-      const [approvedRuns, locks] = await Promise.all([
-        apiRequest<any[]>('/production-runs?status_filter=APPROVED'),
+      const [allRuns, locks] = await Promise.all([
+        apiRequest<any[]>('/production-runs'),
         apiRequest<PeriodLock[]>('/costing/period-locks'),
       ]);
-      setRuns(approvedRuns);
+      setRuns(allRuns);
       setPeriodLocks(locks);
 
-      const targetId = runIdParam || (approvedRuns.length > 0 ? approvedRuns[0].id : '');
+      const targetId = runIdParam || (allRuns.length > 0 ? allRuns[0].id : '');
       setSelectedRunId(targetId);
 
       if (targetId) {
@@ -213,32 +214,32 @@ export const CostingPage: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <MetricCard
               title="Variable Cost / KL"
-              value={costData.cost_per_kl ? `₹${costData.cost_per_kl.toLocaleString()}` : '—'}
+              value={costData.cost_per_kl ? formatCurrency(costData.cost_per_kl, 2) : '—'}
               unit="/ KL Product"
-              subtitle={`Saleable Volume: ${costData.saleable_kl.toFixed(2)} KL`}
+              subtitle={`Saleable Volume: ${formatNumber(costData.saleable_kl, 2)} KL`}
               icon={DollarSign}
               badge="Primary Metric"
               badgeColor="emerald"
             />
             <MetricCard
               title="Variable Cost / KLAA"
-              value={costData.cost_per_klaa ? `₹${costData.cost_per_klaa.toLocaleString()}` : '—'}
+              value={costData.cost_per_klaa ? formatCurrency(costData.cost_per_klaa, 2) : '—'}
               unit="/ KLAA"
-              subtitle={`KLAA: ${costData.saleable_klaa ? costData.saleable_klaa.toFixed(2) : '—'}`}
+              subtitle={`KLAA: ${costData.saleable_klaa ? formatNumber(costData.saleable_klaa, 2) : '—'}`}
               icon={TrendingUp}
               badge="100% Alcohol"
               badgeColor="indigo"
             />
             <MetricCard
               title="Specific Grain Intensity"
-              value={costData.grain_kg_per_kl ? costData.grain_kg_per_kl.toFixed(1) : '—'}
+              value={costData.grain_kg_per_kl ? formatNumber(costData.grain_kg_per_kl, 1) : '—'}
               unit="kg grain / KL"
-              subtitle={`${costData.grain_kg_per_klaa ? costData.grain_kg_per_klaa.toFixed(1) : '—'} kg / KLAA`}
+              subtitle={`${costData.grain_kg_per_klaa ? formatNumber(costData.grain_kg_per_klaa, 1) : '—'} kg / KLAA`}
               icon={Calculator}
             />
             <MetricCard
               title="Total Variable Mfg Cost"
-              value={`₹${costData.variable_manufacturing_cost.toLocaleString()}`}
+              value={formatCurrency(costData.variable_manufacturing_cost, 2)}
               unit="INR"
               subtitle="Direct Material + Utilities"
               icon={ShieldCheck}
@@ -306,25 +307,25 @@ export const CostingPage: React.FC = () => {
                 <div className="flex justify-between py-1.5 border-b border-slate-50">
                   <div>
                     <span className="text-slate-600 font-medium block">Process Steam (Boiler)</span>
-                    <span className="text-[10px] text-slate-400 font-mono">Intensity: {costData.steam_kg_per_kl ? `${costData.steam_kg_per_kl.toFixed(1)} kg/KL` : '—'}</span>
+                    <span className="text-[10px] text-slate-400 font-mono">Intensity: {costData.steam_kg_per_kl ? `${formatNumber(costData.steam_kg_per_kl, 1)} kg/KL` : '—'}</span>
                   </div>
-                  <span className="font-mono font-semibold text-slate-900">₹{costData.steam_cost.toLocaleString()}</span>
+                  <span className="font-mono font-semibold text-slate-900">{formatCurrency(costData.steam_cost, 2)}</span>
                 </div>
 
                 <div className="flex justify-between py-1.5 border-b border-slate-50">
                   <div>
-                    <span className="text-slate-600 font-medium block">Electricity (6.5 MW Captive / Grid)</span>
-                    <span className="text-[10px] text-slate-400 font-mono">Intensity: {costData.power_kwh_per_kl ? `${costData.power_kwh_per_kl.toFixed(1)} kWh/KL` : '—'}</span>
+                    <span className="text-slate-600 font-medium block">Electricity (Captive Cogeneration / Grid Incomer)</span>
+                    <span className="text-[10px] text-slate-400 font-mono">Intensity: {costData.power_kwh_per_kl ? `${formatNumber(costData.power_kwh_per_kl, 1)} kWh/KL` : '—'}</span>
                   </div>
-                  <span className="font-mono font-semibold text-slate-900">₹{costData.electricity_cost.toLocaleString()}</span>
+                  <span className="font-mono font-semibold text-slate-900">{formatCurrency(costData.electricity_cost, 2)}</span>
                 </div>
 
                 <div className="flex justify-between py-1.5">
                   <div>
                     <span className="text-slate-600 font-medium block">Process Water</span>
-                    <span className="text-[10px] text-slate-400 font-mono">Intensity: {costData.water_m3_per_kl ? `${costData.water_m3_per_kl.toFixed(2)} m³/KL` : '—'}</span>
+                    <span className="text-[10px] text-slate-400 font-mono">Intensity: {costData.water_m3_per_kl ? `${formatNumber(costData.water_m3_per_kl, 2)} m³/KL` : '—'}</span>
                   </div>
-                  <span className="font-mono font-semibold text-slate-900">₹{costData.water_cost.toLocaleString()}</span>
+                  <span className="font-mono font-semibold text-slate-900">{formatCurrency(costData.water_cost, 2)}</span>
                 </div>
               </div>
             </div>

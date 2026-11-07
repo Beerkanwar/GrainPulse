@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { apiRequest } from '@/api/client';
 import { MetricCard } from '@/components/common/MetricCard';
 import { StatusBadge } from '@/components/common/StatusBadge';
+import { num, formatNumber, formatCurrency, formatPercentage } from '@/utils/formatters';
 import {
   Wheat,
   Factory,
@@ -132,7 +133,7 @@ export const DashboardPage: React.FC = () => {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <MetricCard
           title="Total Grain Received"
-          value={summary.total_grain_received_mt.toLocaleString()}
+          value={formatNumber(summary.total_grain_received_mt, 1)}
           unit="MT"
           subtitle="Accepted net weighment"
           icon={Wheat}
@@ -140,25 +141,25 @@ export const DashboardPage: React.FC = () => {
         />
         <MetricCard
           title="Grain Consumed"
-          value={summary.total_grain_consumed_mt.toLocaleString()}
+          value={formatNumber(summary.total_grain_consumed_mt, 1)}
           unit="MT"
           subtitle="Posted issue to production"
           icon={Factory}
         />
         <MetricCard
           title="Saleable Ethanol"
-          value={summary.total_saleable_kl.toLocaleString()}
+          value={formatNumber(summary.total_saleable_kl, 1)}
           unit="KL"
-          subtitle={`KLAA: ${summary.total_saleable_klaa ? summary.total_saleable_klaa.toLocaleString() : '—'}`}
+          subtitle={`KLAA: ${summary.total_saleable_klaa ? formatNumber(summary.total_saleable_klaa, 1) : '—'}`}
           icon={Droplets}
           badge="Fuel Grade"
           badgeColor="emerald"
         />
         <MetricCard
           title="Available Inventory"
-          value={summary.total_available_inventory_mt.toLocaleString()}
+          value={formatNumber(summary.total_available_inventory_mt, 1)}
           unit="MT"
-          subtitle={`MWA: ₹${summary.current_mwa_cost_per_kg.toFixed(2)}/kg`}
+          subtitle={`MWA: ${formatCurrency(summary.current_mwa_cost_per_kg, 2)}/kg`}
           icon={Warehouse}
           badge="Silos 1 & 2"
           badgeColor="indigo"
@@ -169,7 +170,7 @@ export const DashboardPage: React.FC = () => {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <MetricCard
           title="Variable Cost / KL"
-          value={summary.average_cost_per_kl ? `₹${summary.average_cost_per_kl.toLocaleString()}` : '—'}
+          value={summary.average_cost_per_kl ? formatCurrency(summary.average_cost_per_kl, 2) : '—'}
           unit="/ KL"
           subtitle="Direct materials + utilities"
           icon={DollarSign}
@@ -178,21 +179,21 @@ export const DashboardPage: React.FC = () => {
         />
         <MetricCard
           title="Variable Cost / KLAA"
-          value={summary.average_cost_per_klaa ? `₹${summary.average_cost_per_klaa.toLocaleString()}` : '—'}
+          value={summary.average_cost_per_klaa ? formatCurrency(summary.average_cost_per_klaa, 2) : '—'}
           unit="/ KLAA"
           subtitle="Absolute alcohol basis"
           icon={TrendingDown}
         />
         <MetricCard
           title="Grain Intensity"
-          value={summary.average_grain_intensity_kg_per_kl ? summary.average_grain_intensity_kg_per_kl.toFixed(1) : '—'}
+          value={summary.average_grain_intensity_kg_per_kl ? formatNumber(summary.average_grain_intensity_kg_per_kl, 1) : '—'}
           unit="kg / KL"
-          subtitle={`${summary.average_grain_intensity_kg_per_klaa ? summary.average_grain_intensity_kg_per_klaa.toFixed(1) : '—'} kg/KLAA`}
+          subtitle={`${summary.average_grain_intensity_kg_per_klaa ? formatNumber(summary.average_grain_intensity_kg_per_klaa, 1) : '—'} kg/KLAA`}
           icon={BarChart3}
         />
         <MetricCard
           title="Total Variable Cost"
-          value={`₹${(summary.total_variable_manufacturing_cost / 10000000).toFixed(2)} Cr`}
+          value={`₹${(num(summary.total_variable_manufacturing_cost) / 10000000).toFixed(2)} Cr`}
           unit="INR"
           subtitle="Reporting period total"
           icon={CheckCircle2}
@@ -269,21 +270,21 @@ export const DashboardPage: React.FC = () => {
                   <td className="py-3 px-4 font-medium text-slate-800">{sup.supplier_name}</td>
                   <td className="py-3 px-4 font-mono text-slate-500">{sup.supplier_code}</td>
                   <td className="py-3 px-4 text-right font-mono font-semibold text-slate-800">
-                    {sup.accepted_quantity_mt.toLocaleString()}
+                    {formatNumber(sup.accepted_quantity_mt, 1)}
                   </td>
                   <td className="py-3 px-4 text-right font-mono font-semibold text-emerald-700">
-                    ₹{sup.weighted_landed_cost_per_kg.toFixed(4)}
+                    {formatCurrency(sup.weighted_landed_cost_per_kg, 4)}
                   </td>
                   <td className="py-3 px-4 text-right font-mono text-slate-600">{sup.receipts_count}</td>
                   <td className="py-3 px-4 text-right">
                     <span
                       className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                        sup.rejection_rate_pct === 0
+                        num(sup.rejection_rate_pct) === 0
                           ? 'bg-emerald-50 text-emerald-700'
                           : 'bg-amber-50 text-amber-700'
                       }`}
                     >
-                      {sup.rejection_rate_pct.toFixed(2)}%
+                      {formatPercentage(sup.rejection_rate_pct, 2)}
                     </span>
                   </td>
                 </tr>

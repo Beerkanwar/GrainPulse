@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { apiRequest } from '@/api/client';
 import { Modal } from '@/components/common/Modal';
 import { useAuth } from '@/context/AuthContext';
-import { Users, Plus, Search, Edit2, CheckCircle2, XCircle } from 'lucide-react';
+import { Users, Plus, Search, Edit2, CheckCircle2, XCircle, TrendingUp, AlertTriangle } from 'lucide-react';
+import { num, formatNumber, formatCurrency, formatPercentage } from '@/utils/formatters';
 
 interface Supplier {
   id: string;
@@ -40,11 +41,22 @@ export const SuppliersPage: React.FC = () => {
   const { hasAnyRole } = useAuth();
   const canEdit = hasAnyRole(['Administrator', 'Procurement Manager']);
 
+  const [perfMap, setPerfMap] = useState<Record<string, any>>({});
+
   const loadSuppliers = async () => {
     try {
       setLoading(true);
-      const data = await apiRequest<Supplier[]>('/masters/suppliers');
+      const [data, perfData] = await Promise.all([
+        apiRequest<Supplier[]>('/masters/suppliers'),
+        apiRequest<any[]>('/analytics/supplier-performance'),
+      ]);
       setSuppliers(data);
+
+      const pMap: Record<string, any> = {};
+      perfData.forEach((p) => {
+        pMap[p.supplier_code] = p;
+      });
+      setPerfMap(pMap);
     } catch (err) {
       console.error(err);
     } finally {
@@ -178,51 +190,75 @@ export const SuppliersPage: React.FC = () => {
                 <th className="py-3 px-4">Code</th>
                 <th className="py-3 px-4">Supplier Name</th>
                 <th className="py-3 px-4">Category</th>
-                <th className="py-3 px-4 font-mono">GSTIN</th>
                 <th className="py-3 px-4 font-mono">SAP Code</th>
-                <th className="py-3 px-4">Contact</th>
+                <th className="py-3 px-4 text-right">Delivered (MT)</th>
+                <th className="py-3 px-4 text-right">Avg Landed (₹/kg)</th>
+                <th className="py-3 px-4 text-right">Rejection %</th>
                 <th className="py-3 px-4 text-center">Status</th>
                 {canEdit && <th className="py-3 px-4 text-right">Actions</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filtered.map((s) => (
-                <tr key={s.id} className="hover:bg-slate-50/70 transition-colors">
-                  <td className="py-3 px-4 font-mono font-medium text-slate-900">{s.code}</td>
-                  <td className="py-3 px-4 font-medium text-slate-800">{s.name}</td>
-                  <td className="py-3 px-4">
-                    <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700">
-                      {s.category}
-                    </span>
-                  </td>
-                  <td className="py-3 px-4 font-mono text-slate-600">{s.gstin || '—'}</td>
-                  <td className="py-3 px-4 font-mono text-emerald-700 font-semibold">{s.sap_vendor_code || '—'}</td>
-                  <td className="py-3 px-4 text-slate-600">
-                    <div>{s.contact_person || '—'}</div>
-                    <div className="text-[10px] text-slate-400">{s.contact_phone}</div>
-                  </td>
-                  <td className="py-3 px-4 text-center">
-                    <span
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                        s.active ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600'
-                      }`}
-                    >
-                      {s.active ? <CheckCircle2 className="w-3 h-3" /> : <XCircle className="w-3 h-3" />}
-                      <span>{s.active ? 'Active' : 'Inactive'}</span>
-                    </span>
-                  </td>
-                  {canEdit && (
-                    <td className="py-3 px-4 text-right">
-                      <button
-                        onClick={() => openEditModal(s)}
-                        className="p-1 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded"
-                      >
-                        <Edit2 className="w-4 h-4" />
-                      </button>
+              {filtered.map((s) => {
+                const perf = perfMap[s.code];
+                return (
+                  <tr key={s.id} className="hover:bg-slate-50/70 transition-colors">
+                    <td className="py-3 px-4 font-mono font-medium text-slate-900">{s.code}</td>
+                    <td className="py-3 px-4">
+                      <div className="font-medium text-slate-900">{s.name}</div>
+                      <div className="text-[10px] text-slate-400 font-mono">GSTIN: {s.gstin || '—'}</div>
                     </td>
-                  )}
-                </tr>
-              ))}
+                    <td className="py-3 px-4">
+                      <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700">
+                        {s.category.replace('_', ' ')}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 font-mono text-emerald-700 font-semibold">{s.sap_vendor_code || '—'}</td>
+                    <td className="py-3 px-4 text-right font-mono font-bold text-slate-900">
+                      {perf ? `${formatNumber(perf.accepted_quantity_mt, 1)} MT` : '—'}
+                      {perf && <span className="block text-[10px] text-slate-400 font-normal">{perf.receipts_count} receipts</span>}
+                    </td>
+                    <td className="py-3 px-4 text-right font-mono font-semibold text-emerald-700">
+                      {perf ? formatCurrency(perf.weighted_landed_cost_per_kg, 4) : '—'}
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      {perf ? (
+                        <span
+                          className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                            num(perf.rejection_rate_pct) === 0
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : 'bg-amber-50 text-amber-700 border border-amber-200'
+                          }`}
+                        >
+                          {formatPercentage(perf.rejection_rate_pct, 1)}
+                        </span>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                    <td className="py-3 px-4 text-center">
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                          s.active ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {s.active ? <CheckCircle2 className="w-3 h-3" /> : <XCircle className="w-3 h-3" />}
+                        <span>{s.active ? 'Active' : 'Inactive'}</span>
+                      </span>
+                    </td>
+                    {canEdit && (
+                      <td className="py-3 px-4 text-right">
+                        <button
+                          onClick={() => openEditModal(s)}
+                          className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors"
+                        >
+                          <Edit2 className="w-4 h-4" />
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

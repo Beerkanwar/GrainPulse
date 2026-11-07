@@ -37,6 +37,17 @@ const IMPORT_TYPES = [
   { type: 'rate_master', label: 'Rate Master', desc: 'Approved effective-dated variable item rates' },
 ];
 
+const CSV_TEMPLATES: Record<string, string> = {
+  grain_receipts: 'source_id,receipt_date,supplier_code,grain_type_code,vehicle_number,gross_weight_kg,tare_weight_kg,weighbridge_ticket,po_reference,invoice_number,invoice_date,invoice_base_amount,freight_amount,unloading_amount,non_recoverable_tax_amount,recoverable_gst_amount,discount_amount,location_code\nRCPT-001,2026-11-07,SUP-001,BROKEN_RICE,JH09AA1122,42500,15200,WB-901,PO-881,INV-8891,2026-11-07,764400,18500,2500,0,137592,0,WH-SILO-01',
+  quality_results: 'source_id,linked_receipt_source_id,sample_id,sample_date,test_code,result_value,result_uom\nQC-001,RCPT-001,SMP-901,2026-11-07,MOISTURE,13.20,%\nQC-002,RCPT-001,SMP-901,2026-11-07,FOREIGN_MATTER,1.10,%',
+  opening_inventory: 'source_id,snapshot_date,grain_type_code,location_code,lot_code,quantity_kg,unit_cost_per_kg\nOPEN-001,2026-10-01,BROKEN_RICE,WH-SILO-01,LOT-OPEN-01,500000,27.50',
+  grain_issues: 'source_id,issue_date,production_source_id,grain_type_code,quantity_kg,location_code\nISS-001,2026-11-07,PRUN-001,BROKEN_RICE,28500,WH-SILO-01',
+  production_runs: 'source_id,production_date,start_at,end_at,shift_code,product_code,standard_volume_l,abv_percent\nPRUN-001,2026-11-07,2026-11-07T06:00:00Z,2026-11-07T14:00:00Z,SHIFT_A,FUEL_ETHANOL,11400,99.60',
+  production_inputs: 'source_id,production_source_id,input_type,item_code,quantity,uom\nPINP-001,PRUN-001,ENZYME,ENZ-ALPHA,42.5,KG\nPINP-002,PRUN-001,ENZYME,ENZ-GLUCO,55.0,KG',
+  utility_readings: 'source_id,utility_type,meter_code,reading_date,quantity,uom\nUTIL-001,STEAM,STM-BOIL-01,2026-11-07,45.2,MT',
+  rate_master: 'source_id,item_code,rate,rate_uom,effective_from\nRATE-001,ENZ-ALPHA,185.00,KG,2026-10-01',
+};
+
 export const ImportsPage: React.FC = () => {
   const [batches, setBatches] = useState<ImportBatch[]>([]);
   const [selectedType, setSelectedType] = useState('grain_receipts');
@@ -64,6 +75,18 @@ export const ImportsPage: React.FC = () => {
   useEffect(() => {
     loadBatches();
   }, []);
+
+  const downloadTemplate = (type: string) => {
+    const csvContent = CSV_TEMPLATES[type] || '';
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `template_${type}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -121,7 +144,17 @@ export const ImportsPage: React.FC = () => {
 
       {/* Upload Zone */}
       <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-xs space-y-4">
-        <h2 className="text-sm font-bold text-slate-900">1. Select Import Template & Target Entity</h2>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <h2 className="text-sm font-bold text-slate-900">1. Select Import Template & Target Entity</h2>
+          <button
+            type="button"
+            onClick={() => downloadTemplate(selectedType)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition-colors w-fit"
+          >
+            <Download className="w-3.5 h-3.5 text-slate-500" />
+            <span>Download Sample Template (.csv)</span>
+          </button>
+        </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
           {IMPORT_TYPES.map((t) => (

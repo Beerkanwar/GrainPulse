@@ -3,6 +3,7 @@ import { apiRequest } from '@/api/client';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { Modal } from '@/components/common/Modal';
 import { useAuth } from '@/context/AuthContext';
+import { num, formatNumber, formatCurrency, formatDate } from '@/utils/formatters';
 import {
   Plus,
   Search,
@@ -271,20 +272,20 @@ export const ReceiptsPage: React.FC = () => {
                 filteredReceipts.map((r) => (
                   <tr key={r.id} className="hover:bg-slate-50/70 transition-colors">
                     <td className="py-3 px-4 font-mono font-medium text-slate-900">{r.grn_number}</td>
-                    <td className="py-3 px-4 text-slate-500">{new Date(r.receipt_date).toLocaleDateString('en-IN')}</td>
+                    <td className="py-3 px-4 text-slate-500">{formatDate(r.receipt_date)}</td>
                     <td className="py-3 px-4 font-medium text-slate-800">{r.supplier_name}</td>
                     <td className="py-3 px-4 font-mono text-slate-600">
                       <div>{r.vehicle_number}</div>
                       <div className="text-[10px] text-slate-400">Ticket: {r.weighbridge_ticket}</div>
                     </td>
                     <td className="py-3 px-4 text-right font-mono font-semibold text-slate-900">
-                      {(r.net_weight_kg / 1000).toFixed(3)} MT
+                      {(num(r.net_weight_kg) / 1000).toFixed(3)} MT
                       <div className="text-[10px] text-slate-400 font-normal">
-                        {r.net_weight_kg.toLocaleString()} kg
+                        {formatNumber(r.net_weight_kg, 0)} kg
                       </div>
                     </td>
                     <td className="py-3 px-4 text-right font-mono font-semibold text-emerald-700">
-                      {r.landed_cost_per_kg > 0 ? `₹${r.landed_cost_per_kg.toFixed(4)}` : '—'}
+                      {num(r.landed_cost_per_kg) > 0 ? formatCurrency(r.landed_cost_per_kg, 4) : '—'}
                     </td>
                     <td className="py-3 px-4 text-center">
                       <StatusBadge status={r.status} size="sm" />
@@ -433,7 +434,7 @@ export const ReceiptsPage: React.FC = () => {
               <div>
                 <label className="block text-slate-600 mb-1">Net Weight (Backend Calculated)</label>
                 <div className="w-full bg-slate-100 border border-slate-300 rounded-lg p-2 font-mono font-bold text-emerald-700">
-                  {netPreview > 0 ? `${netPreview.toLocaleString()} kg (${(netPreview / 1000).toFixed(3)} MT)` : '—'}
+                  {netPreview > 0 ? `${formatNumber(netPreview, 0)} kg (${(netPreview / 1000).toFixed(3)} MT)` : '—'}
                 </div>
               </div>
             </div>
@@ -533,44 +534,111 @@ export const ReceiptsPage: React.FC = () => {
         <Modal
           isOpen={!!selectedReceipt}
           onClose={() => setSelectedReceipt(null)}
-          title={`Goods Receipt: ${selectedReceipt.grn_number}`}
+          title={`Weighbridge Receipt Inspector: ${selectedReceipt.grn_number}`}
+          maxWidth="2xl"
         >
-          <div className="space-y-4 text-xs">
-            <div className="grid grid-cols-2 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
+          <div className="space-y-5 text-xs">
+            {/* Header info banner */}
+            <div className="flex items-center justify-between p-3.5 bg-slate-50 rounded-xl border border-slate-200">
               <div>
-                <span className="text-slate-400 block">Supplier</span>
-                <span className="font-semibold text-slate-900">{selectedReceipt.supplier_name}</span>
+                <span className="text-[10px] text-slate-400 uppercase tracking-wider block font-bold">Supplier</span>
+                <span className="text-sm font-bold text-slate-900">{selectedReceipt.supplier_name}</span>
+                <span className="text-[11px] text-slate-500 font-mono block mt-0.5">Commodity: {selectedReceipt.grain_type_name || 'Broken Rice'}</span>
               </div>
-              <div>
-                <span className="text-slate-400 block">Vehicle & Weighbridge Ticket</span>
-                <span className="font-mono text-slate-900">{selectedReceipt.vehicle_number} | {selectedReceipt.weighbridge_ticket}</span>
-              </div>
-              <div>
-                <span className="text-slate-400 block">Gross / Tare / Net Weight</span>
-                <span className="font-mono text-slate-900">
-                  {selectedReceipt.gross_weight_kg.toLocaleString()} - {selectedReceipt.tare_weight_kg.toLocaleString()} = {selectedReceipt.net_weight_kg.toLocaleString()} kg
-                </span>
-              </div>
-              <div>
-                <span className="text-slate-400 block">Eligible Landed Cost Amount</span>
-                <span className="font-mono font-bold text-emerald-700">₹{selectedReceipt.eligible_landed_amount.toLocaleString()}</span>
-              </div>
-              <div>
-                <span className="text-slate-400 block">Landed Cost / kg</span>
-                <span className="font-mono font-bold text-emerald-700">₹{selectedReceipt.landed_cost_per_kg.toFixed(4)} / kg</span>
-              </div>
-              <div>
-                <span className="text-slate-400 block">Status</span>
-                <StatusBadge status={selectedReceipt.status} />
+              <div className="text-right">
+                <span className="text-[10px] text-slate-400 uppercase tracking-wider block font-bold">Consignment Status</span>
+                <div className="mt-1">
+                  <StatusBadge status={selectedReceipt.status} />
+                </div>
               </div>
             </div>
 
-            <div className="flex justify-end pt-3">
+            {/* Weighbridge Section */}
+            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
+              <div className="flex items-center justify-between pb-2 mb-3 border-b border-slate-100">
+                <span className="font-bold text-slate-800 flex items-center gap-1.5 text-xs">
+                  <Scale className="w-4 h-4 text-emerald-600" />
+                  Weighbridge Scale Breakdown
+                </span>
+                <span className="text-slate-500 font-mono text-[11px]">
+                  Vehicle: <strong className="text-slate-700">{selectedReceipt.vehicle_number}</strong> | Ticket: <strong className="text-slate-700">{selectedReceipt.weighbridge_ticket}</strong>
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3 text-center">
+                <div className="p-2.5 bg-slate-50 rounded-lg border border-slate-100">
+                  <span className="text-[10px] text-slate-400 font-bold uppercase block">Gross Weight</span>
+                  <span className="text-sm font-mono font-semibold text-slate-800">
+                    {formatNumber(selectedReceipt.gross_weight_kg, 0)} kg
+                  </span>
+                </div>
+                <div className="p-2.5 bg-slate-50 rounded-lg border border-slate-100">
+                  <span className="text-[10px] text-slate-400 font-bold uppercase block">Tare Weight</span>
+                  <span className="text-sm font-mono font-semibold text-slate-800">
+                    {formatNumber(selectedReceipt.tare_weight_kg, 0)} kg
+                  </span>
+                </div>
+                <div className="p-2.5 bg-emerald-50 rounded-lg border border-emerald-200">
+                  <span className="text-[10px] text-emerald-700 font-bold uppercase block">Net Weight (Calculated)</span>
+                  <span className="text-sm font-mono font-bold text-emerald-800">
+                    {formatNumber(selectedReceipt.net_weight_kg, 0)} kg
+                  </span>
+                  <span className="text-[10px] text-emerald-600 font-mono block">
+                    ({(num(selectedReceipt.net_weight_kg) / 1000).toFixed(2)} MT)
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Commercial & Cost Elements */}
+            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
+              <div className="flex items-center justify-between pb-2 mb-3 border-b border-slate-100">
+                <span className="font-bold text-slate-800 flex items-center gap-1.5 text-xs">
+                  <DollarSign className="w-4 h-4 text-emerald-600" />
+                  Commercial Valuation & Landed Cost Elements
+                </span>
+                <span className="text-slate-500 font-mono text-[11px]">
+                  Invoice: <strong className="text-slate-700">{selectedReceipt.invoice_number || 'N/A'}</strong>
+                </span>
+              </div>
+
+              <div className="space-y-2 text-xs">
+                <div className="flex justify-between py-1 border-b border-slate-100">
+                  <span className="text-slate-600">Base Invoice Purchase Amount</span>
+                  <span className="font-mono text-slate-900">{formatCurrency(selectedReceipt.invoice_base_amount)}</span>
+                </div>
+                <div className="flex justify-between py-1 border-b border-slate-100">
+                  <span className="text-slate-600">Inbound Freight Charges</span>
+                  <span className="font-mono text-slate-900">{formatCurrency(selectedReceipt.freight_amount)}</span>
+                </div>
+                <div className="flex justify-between py-1 border-b border-slate-100">
+                  <span className="text-slate-600">Unloading & Handling Charges</span>
+                  <span className="font-mono text-slate-900">{formatCurrency(selectedReceipt.unloading_amount)}</span>
+                </div>
+                <div className="flex justify-between py-1 border-b border-slate-100 text-slate-400">
+                  <span>Recoverable Input GST (Excluded by Rule)</span>
+                  <span className="font-mono">{formatCurrency(selectedReceipt.recoverable_gst_amount)}</span>
+                </div>
+                <div className="flex justify-between py-2 text-sm font-bold bg-slate-50 px-2 rounded-lg mt-2">
+                  <span className="text-slate-800">Eligible Total Landed Cost</span>
+                  <span className="font-mono text-emerald-700">{formatCurrency(selectedReceipt.eligible_landed_amount)}</span>
+                </div>
+                <div className="flex justify-between py-1 text-xs px-2 text-emerald-800 font-semibold">
+                  <span>Effective Landed Cost Per Kg</span>
+                  <span className="font-mono">{formatCurrency(selectedReceipt.landed_cost_per_kg, 2)} / kg</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+              <span className="text-[11px] text-slate-400 font-mono">
+                Date: {formatDate(selectedReceipt.receipt_date)} {selectedReceipt.posted_at ? `| Posted: ${formatDate(selectedReceipt.posted_at, true)}` : ''}
+              </span>
               <button
                 onClick={() => setSelectedReceipt(null)}
-                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg"
+                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-medium transition-colors"
               >
-                Close
+                Close Inspector
               </button>
             </div>
           </div>

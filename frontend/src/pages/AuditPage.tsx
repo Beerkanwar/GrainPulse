@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { apiRequest } from '@/api/client';
 import { Modal } from '@/components/common/Modal';
 import { FileCheck2, Search, Filter, ShieldCheck, Eye } from 'lucide-react';
+import { formatDate } from '@/utils/formatters';
 
 interface AuditEvent {
   id: string;
@@ -122,7 +123,7 @@ export const AuditPage: React.FC = () => {
               {filtered.map((e) => (
                 <tr key={e.id} className="hover:bg-slate-50/70 transition-colors">
                   <td className="py-3 px-4 font-mono text-[11px] text-slate-500">
-                    {new Date(e.timestamp).toLocaleString('en-IN')}
+                    {formatDate(e.timestamp, true)}
                   </td>
                   <td className="py-3 px-4 font-semibold text-slate-900">{e.actor_username}</td>
                   <td className="py-3 px-4 text-slate-600">{e.actor_role || 'SYSTEM'}</td>
@@ -165,8 +166,8 @@ export const AuditPage: React.FC = () => {
                 <span className="font-semibold text-slate-900">{selectedEvent.actor_username} ({selectedEvent.actor_role})</span>
               </div>
               <div>
-                <span className="text-slate-400 block text-[11px]">Timestamp</span>
-                <span className="font-mono text-slate-900">{new Date(selectedEvent.timestamp).toISOString()}</span>
+                <span className="text-slate-400 block text-[11px]">Audit Timestamp (IST)</span>
+                <span className="font-mono text-slate-900 font-medium">{formatDate(selectedEvent.timestamp, true)}</span>
               </div>
             </div>
 

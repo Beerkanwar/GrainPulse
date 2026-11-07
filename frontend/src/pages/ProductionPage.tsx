@@ -4,6 +4,7 @@ import { StatusBadge } from '@/components/common/StatusBadge';
 import { Modal } from '@/components/common/Modal';
 import { useAuth } from '@/context/AuthContext';
 import { Link } from 'react-router-dom';
+import { num, formatNumber, formatPercentage, formatDate } from '@/utils/formatters';
 import {
   Factory,
   Plus,
@@ -262,30 +263,30 @@ export const ProductionPage: React.FC = () => {
                   <tr key={r.id} className="hover:bg-slate-50/70 transition-colors">
                     <td className="py-3 px-4 font-mono font-medium text-slate-900">{r.run_number}</td>
                     <td className="py-3 px-4">
-                      <span className="font-semibold text-slate-800">{r.production_date}</span>
+                      <span className="font-semibold text-slate-800">{formatDate(r.production_date)}</span>
                       <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-100 text-slate-700">
                         Shift {r.shift_code}
                       </span>
                     </td>
                     <td className="py-3 px-4 text-slate-600">{r.supervisor_name}</td>
                     <td className="py-3 px-4 text-right font-mono font-semibold text-slate-900">
-                      {grainInput ? `${(grainInput.quantity / 1000).toFixed(3)} MT` : '—'}
+                      {grainInput ? `${(num(grainInput.quantity) / 1000).toFixed(3)} MT` : '—'}
                       {grainInput && (
                         <span className="block text-[10px] text-slate-400 font-normal">
-                          {grainInput.quantity.toLocaleString()} kg
+                          {formatNumber(grainInput.quantity, 0)} kg
                         </span>
                       )}
                     </td>
                     <td className="py-3 px-4 text-right font-mono font-bold text-emerald-700">
-                      {output ? `${output.saleable_kl.toFixed(2)} KL` : '—'}
+                      {output ? `${formatNumber(output.saleable_kl, 2)} KL` : '—'}
                       {output && output.saleable_klaa && (
                         <span className="block text-[10px] text-slate-500 font-normal">
-                          {output.saleable_klaa.toFixed(2)} KLAA
+                          {formatNumber(output.saleable_klaa, 2)} KLAA
                         </span>
                       )}
                     </td>
                     <td className="py-3 px-4 text-right font-mono font-medium text-slate-700">
-                      {output && output.abv_percent ? `${output.abv_percent.toFixed(2)}%` : '—'}
+                      {output && output.abv_percent ? formatPercentage(output.abv_percent, 2) : '—'}
                     </td>
                     <td className="py-3 px-4 text-center">
                       <StatusBadge status={r.status} size="sm" />
@@ -446,6 +447,35 @@ export const ProductionPage: React.FC = () => {
               </div>
             </div>
           </div>
+
+          {/* Live Operational Yield Telemetry */}
+          {num(standardVolume) > 0 && num(grainQuantity) > 0 && (
+            <div className="p-3.5 bg-emerald-50/70 border border-emerald-200 rounded-xl">
+              <span className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider block mb-2">
+                Live Shift Conversion Telemetry
+              </span>
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="bg-white p-2 rounded-lg border border-emerald-100 shadow-xs">
+                  <span className="text-[10px] text-slate-400 block font-semibold">Standard Output</span>
+                  <span className="text-xs font-mono font-bold text-slate-800">
+                    {(num(standardVolume) / 1000).toFixed(2)} KL
+                  </span>
+                </div>
+                <div className="bg-white p-2 rounded-lg border border-emerald-100 shadow-xs">
+                  <span className="text-[10px] text-slate-400 block font-semibold">Pure Alcohol Basis</span>
+                  <span className="text-xs font-mono font-bold text-emerald-700">
+                    {(((num(standardVolume) / 1000) * num(abvPercent)) / 100).toFixed(2)} KLAA
+                  </span>
+                </div>
+                <div className="bg-white p-2 rounded-lg border border-emerald-100 shadow-xs">
+                  <span className="text-[10px] text-slate-400 block font-semibold">Process Yield</span>
+                  <span className="text-xs font-mono font-bold text-emerald-700">
+                    {(num(standardVolume) / (num(grainQuantity) / 1000)).toFixed(1)} L / MT
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
 
           <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
             <button

@@ -3,6 +3,7 @@ import { apiRequest } from '@/api/client';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { Modal } from '@/components/common/Modal';
 import { useAuth } from '@/context/AuthContext';
+import { num, formatNumber, formatDate } from '@/utils/formatters';
 import {
   FlaskConical,
   CheckCircle2,
@@ -230,9 +231,9 @@ export const QualityPage: React.FC = () => {
                 filteredSamples.map((s) => (
                   <tr key={s.id} className="hover:bg-slate-50/70 transition-colors">
                     <td className="py-3 px-4 font-mono font-medium text-slate-900">{s.sample_number}</td>
-                    <td className="py-3 px-4 text-slate-500">{new Date(s.sample_date).toLocaleDateString('en-IN')}</td>
+                    <td className="py-3 px-4 text-slate-500 font-medium">{formatDate(s.sample_date)}</td>
                     <td className="py-3 px-4">
-                      <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-700">
                         {s.sample_type}
                       </span>
                     </td>
@@ -241,16 +242,23 @@ export const QualityPage: React.FC = () => {
                         <span className="text-slate-400 italic">No test results recorded</span>
                       ) : (
                         <div className="flex flex-wrap gap-1.5">
-                          {s.results.map((r) => (
-                            <span
-                              key={r.id}
-                              className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold ${
-                                r.is_passed ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'
-                              }`}
-                            >
-                              {r.parameter_code}: {r.numeric_value}{r.uom}
-                            </span>
-                          ))}
+                          {s.results.map((r) => {
+                            const formattedVal = r.numeric_value !== null ? formatNumber(r.numeric_value, 2) : '—';
+                            const paramLabel = r.parameter_code.replace(/_/g, ' ');
+                            return (
+                              <span
+                                key={r.id}
+                                className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-medium border ${
+                                  r.is_passed
+                                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                    : 'bg-rose-50 text-rose-800 border-rose-200'
+                                }`}
+                              >
+                                <span className="font-sans font-semibold capitalize text-slate-600 mr-1">{paramLabel}:</span>
+                                <span>{formattedVal}{r.uom}</span>
+                              </span>
+                            );
+                          })}
                         </div>
                       )}
                     </td>

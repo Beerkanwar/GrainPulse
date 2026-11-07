@@ -3,6 +3,7 @@ import { apiRequest } from '@/api/client';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { History, Search, Filter, ArrowUpRight, ArrowDownLeft, RefreshCcw } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { num, formatNumber, formatCurrency, formatDate } from '@/utils/formatters';
 
 interface StockMovement {
   id: string;
@@ -119,7 +120,7 @@ export const MovementsPage: React.FC = () => {
                   <tr key={m.id} className="hover:bg-slate-50/70 transition-colors">
                     <td className="py-3 px-4 font-mono font-medium text-slate-900">{m.movement_number}</td>
                     <td className="py-3 px-4 text-slate-500 font-mono text-[11px]">
-                      {new Date(m.posted_at).toLocaleString('en-IN')}
+                      {formatDate(m.posted_at, true)}
                     </td>
                     <td className="py-3 px-4">
                       <span
@@ -138,13 +139,13 @@ export const MovementsPage: React.FC = () => {
                       <div className="text-[10px] text-slate-400 truncate max-w-xs">{m.reason}</div>
                     </td>
                     <td className="py-3 px-4 text-right font-mono font-semibold text-slate-900">
-                      {isIncoming ? '+' : '-'} {m.quantity_kg.toLocaleString()} kg
+                      {isIncoming ? '+' : '-'} {formatNumber(m.quantity_kg, 0)} kg
                     </td>
                     <td className="py-3 px-4 text-right font-mono text-slate-600">
-                      ₹{Number(m.unit_cost).toFixed(4)}
+                      {formatCurrency(m.unit_cost, 4)}
                     </td>
                     <td className="py-3 px-4 text-right font-mono font-semibold text-emerald-700">
-                      ₹{Number(m.total_cost).toLocaleString()}
+                      {formatCurrency(m.total_cost, 2)}
                     </td>
                     <td className="py-3 px-4 text-slate-600">{m.posted_by}</td>
                   </tr>

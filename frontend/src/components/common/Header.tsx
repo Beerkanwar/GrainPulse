@@ -45,9 +45,12 @@ export const Header: React.FC = () => {
 
         {user && (
           <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-full bg-slate-900 text-emerald-400 font-bold text-xs flex items-center justify-center border border-slate-700 shadow-xs">
+              {user.username.slice(0, 2).toUpperCase()}
+            </div>
             <div className="text-right">
               <div className="text-xs font-semibold text-slate-800">{user.full_name}</div>
-              <div className="flex items-center justify-end gap-1 text-[11px] text-slate-500">
+              <div className="flex items-center justify-end gap-1 text-[10px] text-slate-500 font-medium">
                 <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
                 <span>{user.roles[0]?.name || 'User'}</span>
               </div>
@@ -55,8 +58,8 @@ export const Header: React.FC = () => {
 
             <button
               onClick={logout}
-              title="Sign Out"
-              className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+              title="Sign Out of Console"
+              className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-all"
             >
               <LogOut className="w-4 h-4" />
             </button>

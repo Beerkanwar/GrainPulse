@@ -4,6 +4,7 @@ import { MetricCard } from '@/components/common/MetricCard';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { Warehouse, Boxes, Scale, ShieldCheck, History } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { num, formatNumber, formatCurrency, formatDate } from '@/utils/formatters';
 
 interface StockBalance {
   id: string;
@@ -83,16 +84,16 @@ export const InventoryPage: React.FC = () => {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <MetricCard
           title="Total Available Stock"
-          value={(totalAvailableKg / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })}
+          value={formatNumber(totalAvailableKg / 1000, 1)}
           unit="MT"
-          subtitle={`${totalAvailableKg.toLocaleString()} kg`}
+          subtitle={`${formatNumber(totalAvailableKg, 0)} kg`}
           icon={Warehouse}
           badge="In Silos"
           badgeColor="emerald"
         />
         <MetricCard
           title="Moving Weighted Average (MWA)"
-          value={`₹${overallMwa.toFixed(4)}`}
+          value={formatCurrency(overallMwa, 4)}
           unit="/ kg"
           subtitle="Analytical Inventory Valuation"
           icon={Scale}
@@ -110,39 +111,59 @@ export const InventoryPage: React.FC = () => {
 
       {/* Silo Location Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {balances.map((b) => (
-          <div key={b.id} className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <span className="text-sm font-bold text-slate-900">{b.location_name}</span>
-                <span className="block text-[11px] text-slate-400 font-mono">Location Code: {b.location_code}</span>
-              </div>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                {b.grain_type_name}
-              </span>
-            </div>
+        {balances.map((b) => {
+          const availMt = num(b.available_quantity_kg) / 1000;
+          const capacityMt = b.location_code.includes('SHED') ? 2000 : 5000;
+          const pct = Math.min(100, Math.round((availMt / capacityMt) * 100));
 
-            <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100 text-xs">
-              <div>
-                <span className="text-slate-400 block text-[11px]">Available Quantity</span>
-                <span className="text-base font-bold font-mono text-slate-800">
-                  {(b.available_quantity_kg / 1000).toFixed(3)} MT
+          return (
+            <div key={b.id} className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <span className="text-sm font-bold text-slate-900">{b.location_name}</span>
+                  <span className="block text-[11px] text-slate-400 font-mono">Location Code: {b.location_code}</span>
+                </div>
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  {b.grain_type_name}
                 </span>
-                <span className="block text-[10px] text-slate-500">{b.available_quantity_kg.toLocaleString()} kg</span>
               </div>
 
-              <div>
-                <span className="text-slate-400 block text-[11px]">Location MWA Cost</span>
-                <span className="text-base font-bold font-mono text-emerald-700">
-                  ₹{Number(b.moving_weighted_average_cost).toFixed(4)} / kg
-                </span>
-                <span className="block text-[10px] text-slate-500">
-                  Value: ₹{((b.available_quantity_kg * b.moving_weighted_average_cost) / 100000).toFixed(2)} Lakhs
-                </span>
+              {/* Progress utilization bar */}
+              <div className="space-y-1">
+                <div className="flex justify-between text-[11px] text-slate-500 font-medium">
+                  <span>Silo Utilization</span>
+                  <span className="font-mono">{pct}% ({formatNumber(availMt, 1)} / {capacityMt} MT)</span>
+                </div>
+                <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-emerald-500 to-teal-600 rounded-full transition-all"
+                    style={{ width: `${pct}%` }}
+                  ></div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100 text-xs">
+                <div>
+                  <span className="text-slate-400 block text-[11px]">Available Quantity</span>
+                  <span className="text-base font-bold font-mono text-slate-800">
+                    {formatNumber(availMt, 3)} MT
+                  </span>
+                  <span className="block text-[10px] text-slate-500">{formatNumber(b.available_quantity_kg, 0)} kg</span>
+                </div>
+
+                <div>
+                  <span className="text-slate-400 block text-[11px]">Location MWA Cost</span>
+                  <span className="text-base font-bold font-mono text-emerald-700">
+                    {formatCurrency(b.moving_weighted_average_cost, 4)} / kg
+                  </span>
+                  <span className="block text-[10px] text-slate-500">
+                    Value: ₹{((num(b.available_quantity_kg) * num(b.moving_weighted_average_cost)) / 100000).toFixed(2)} Lakhs
+                  </span>
+                </div>
               </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       {/* Lots Table */}
@@ -176,22 +197,22 @@ export const InventoryPage: React.FC = () => {
                   <td className="py-3 px-4 font-mono font-medium text-slate-900">{l.lot_code}</td>
                   <td className="py-3 px-4 font-medium text-slate-700">{l.grain_type_name}</td>
                   <td className="py-3 px-4 text-right font-mono text-slate-600">
-                    {(l.initial_quantity_kg / 1000).toFixed(3)} MT
+                    {(num(l.initial_quantity_kg) / 1000).toFixed(3)} MT
                   </td>
                   <td className="py-3 px-4 text-right font-mono font-bold text-slate-900">
-                    {(l.current_quantity_kg / 1000).toFixed(3)} MT
+                    {(num(l.current_quantity_kg) / 1000).toFixed(3)} MT
                     <span className="block text-[10px] text-slate-400 font-normal">
-                      {l.current_quantity_kg.toLocaleString()} kg
+                      {formatNumber(l.current_quantity_kg, 0)} kg
                     </span>
                   </td>
                   <td className="py-3 px-4 text-right font-mono font-semibold text-emerald-700">
-                    ₹{Number(l.landed_cost_per_kg).toFixed(4)}
+                    {formatCurrency(l.landed_cost_per_kg, 4)}
                   </td>
                   <td className="py-3 px-4 text-center">
                     <StatusBadge status={l.status} size="sm" />
                   </td>
-                  <td className="py-3 px-4 text-slate-500">
-                    {new Date(l.created_at).toLocaleDateString('en-IN')}
+                  <td className="py-3 px-4 text-slate-500 font-medium">
+                    {formatDate(l.created_at)}
                   </td>
                 </tr>
               ))}

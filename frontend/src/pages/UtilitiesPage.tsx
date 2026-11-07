@@ -3,6 +3,7 @@ import { apiRequest } from '@/api/client';
 import { MetricCard } from '@/components/common/MetricCard';
 import { Modal } from '@/components/common/Modal';
 import { useAuth } from '@/context/AuthContext';
+import { num, formatNumber, formatCurrency, formatDate } from '@/utils/formatters';
 import {
   Gauge,
   Flame,
@@ -128,7 +129,7 @@ export const UtilitiesPage: React.FC = () => {
         <div>
           <h1 className="text-xl font-bold text-slate-900 tracking-tight">Utilities & Co-Generation Energy</h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Steam, 6.5 MW captive power, grid electricity, and process water readings and approved tariffs
+            Process steam, captive power cogeneration, grid electricity, and water readings with approved tariffs
           </p>
         </div>
 
@@ -165,7 +166,7 @@ export const UtilitiesPage: React.FC = () => {
               <div className="pt-2 border-t border-slate-100 text-xs flex justify-between items-center text-slate-600">
                 <span>Approved Tariff:</span>
                 <span className="font-mono font-bold text-emerald-700">
-                  {trf ? `₹${trf.rate.toFixed(2)} / ${trf.uom}` : '—'}
+                  {trf ? `${formatCurrency(trf.rate, 2)} / ${trf.uom}` : '—'}
                 </span>
               </div>
             </div>
@@ -200,7 +201,7 @@ export const UtilitiesPage: React.FC = () => {
             <tbody className="divide-y divide-slate-100">
               {readings.map((r) => (
                 <tr key={r.id} className="hover:bg-slate-50/70 transition-colors">
-                  <td className="py-3 px-4 text-slate-600 font-mono font-medium">{r.reading_date}</td>
+                  <td className="py-3 px-4 text-slate-600 font-mono font-medium">{formatDate(r.reading_date)}</td>
                   <td className="py-3 px-4">
                     <span className="font-semibold text-slate-900">{r.meter_name}</span>
                     <span className="block text-[10px] text-slate-400 font-mono">{r.meter_code}</span>
@@ -211,13 +212,13 @@ export const UtilitiesPage: React.FC = () => {
                     </span>
                   </td>
                   <td className="py-3 px-4 text-right font-mono font-bold text-slate-900">
-                    {r.quantity.toLocaleString()} {r.uom}
+                    {formatNumber(r.quantity, 2)} {r.uom}
                   </td>
                   <td className="py-3 px-4 text-right font-mono text-slate-600">
-                    ₹{r.tariff_rate.toFixed(2)} / {r.uom}
+                    {formatCurrency(r.tariff_rate, 2)} / {r.uom}
                   </td>
                   <td className="py-3 px-4 text-right font-mono font-bold text-emerald-700">
-                    ₹{r.total_cost.toLocaleString()}
+                    {formatCurrency(r.total_cost, 2)}
                   </td>
                   <td className="py-3 px-4 text-slate-500 text-[11px]">
                     {r.allocation_method}
@@ -290,10 +291,19 @@ export const UtilitiesPage: React.FC = () => {
                 />
               </div>
             </div>
+
+            {startReading && endReading && num(endReading) >= num(startReading) && (
+              <div className="text-[11px] text-emerald-700 bg-emerald-50/80 p-2 rounded-lg border border-emerald-200 font-medium flex justify-between items-center">
+                <span>Calculated Meter Consumption:</span>
+                <span className="font-mono font-bold">
+                  {(num(endReading) - num(startReading)).toFixed(3)} {meters.find(m => m.id === meterId)?.uom || 'Units'}
+                </span>
+              </div>
+            )}
           </div>
 
           <div>
-            <label className="block text-slate-600 mb-1">Or Direct Period Quantity *</label>
+            <label className="block text-slate-600 mb-1">Or Direct Net Consumption Quantity</label>
             <input
               type="number"
               step="0.001"
@@ -303,7 +313,7 @@ export const UtilitiesPage: React.FC = () => {
               className="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 font-mono"
             />
             <span className="text-[10px] text-slate-400 mt-1 block">
-              Enter either start/end counter readings or total direct quantity.
+              Enter direct consumption or use the cumulative meter counter above.
             </span>
           </div>
 

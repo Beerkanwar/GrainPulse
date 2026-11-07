@@ -73,17 +73,17 @@ export const Sidebar: React.FC = () => {
           return (
             <React.Fragment key={item.path}>
               {item.section && (
-                <div className={`px-3 pb-1 text-[11px] font-semibold tracking-wider text-slate-500 uppercase ${idx !== 0 ? 'pt-4' : 'pt-1'}`}>
+                <div className={`px-3 pb-1 text-[10px] font-bold tracking-wider text-slate-400 uppercase ${idx !== 0 ? 'pt-4' : 'pt-1'}`}>
                   {item.section}
                 </div>
               )}
               <NavLink
                 to={item.path}
                 className={({ isActive }) =>
-                  `flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
+                  `flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium transition-all ${
                     isActive
-                      ? 'bg-emerald-600/15 text-emerald-400 font-semibold border-l-2 border-emerald-500 rounded-l-none'
-                      : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                      ? 'bg-emerald-500/15 text-emerald-400 font-semibold shadow-xs'
+                      : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
                   }`
                 }
               >
@@ -96,10 +96,13 @@ export const Sidebar: React.FC = () => {
       </nav>
 
       {/* Footer info */}
-      <div className="p-4 border-t border-slate-800 bg-slate-950/20 text-[11px] text-slate-500">
-        <div className="flex justify-between items-center">
-          <span>Plant: Bokaro, JH</span>
-          <span className="font-mono text-emerald-400">250 KLPD</span>
+      <div className="p-4 border-t border-slate-800 bg-slate-950/40 text-[11px] text-slate-400">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            <span className="font-medium text-slate-300">Bokaro Plant Live</span>
+          </div>
+          <span className="text-[10px] font-mono text-emerald-400 font-semibold">Continuous</span>
         </div>
       </div>
     </aside>
